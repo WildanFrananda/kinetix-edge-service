@@ -168,6 +168,15 @@ function api.serve()
 
    ngx.req.read_body()
 
+   local delay_ms = tonumber(ngx.var.arg_delay_ms)
+   if delay_ms ~= nil and delay_ms > 0 then
+      ngx.sleep(delay_ms / 1000)
+   end
+
+   if ngx.var.arg_close == "1" then
+      return ngx.exit(444)
+   end
+
    local status = tonumber(string.match(uri, "^/api/v1/fake/status/(%d%d%d)$")) or 200
    ngx.status = math.floor(status)
    ngx.header["Content-Type"] = "application/json"

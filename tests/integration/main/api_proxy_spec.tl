@@ -223,10 +223,11 @@ describe("public API proxy, security headers, early checks, and metrics", functi
             headers = {
                ["Authorization"] = "Bearer " .. token,
                ["Idempotency-Key"] = "idem-ok-1",
+               ["Accept-Language"] = "id-ID,en;q=0.8",
                ["X-Kinetix-Client"] = "mobile-buyer",
                ["X-Kinetix-Origin"] = "https://forged.example",
-               ["X-Kinetix-Locale"] = "id",
-               ["X-Kinetix-App-Version"] = "9.9.9",
+               ["X-Kinetix-Locale"] = "en",
+               ["X-Kinetix-App-Version"] = "1.2.3",
                ["X-Kinetix-Experiment"] = "canary",
                ["X-User-Id"] = "42",
                ["Cookie"] = "session=evil",
@@ -240,10 +241,10 @@ describe("public API proxy, security headers, early checks, and metrics", functi
       check.equal(headers["idempotency-key"], "idem-ok-1", "idempotency key forwarded")
       check.equal(headers["x-request-id"], request_id, "request id forwarded")
       check.equal(headers["x-forwarded-for"], "198.51.100.77", "last client ip forwarded")
+      check.equal(headers["x-kinetix-locale"], "id", "accept-language normalized to x-kinetix-locale")
+      check.equal(headers["x-kinetix-app-version"], "1.2.3", "validated app version forwarded")
       check.absent(headers["x-kinetix-client"], "client stripped on non-identity route")
       check.absent(headers["x-kinetix-origin"], "origin hint stripped")
-      check.absent(headers["x-kinetix-locale"], "locale hint stripped")
-      check.absent(headers["x-kinetix-app-version"], "app version hint stripped")
       check.absent(headers["x-kinetix-experiment"], "experiment hint stripped")
       check.absent(headers["x-user-id"], "user id hint stripped")
       check.absent(headers["cookie"], "cookie stripped")
@@ -267,7 +268,7 @@ describe("public API proxy, security headers, early checks, and metrics", functi
       local id_headers = fake.headers("login")
       check.equal(id_headers["x-kinetix-client"], "seller-web", "client header forwarded to identity")
       check.absent(id_headers["x-kinetix-origin"], "origin hint stripped before identity")
-      check.absent(id_headers["x-kinetix-locale"], "locale hint stripped before identity")
+      check.equal(id_headers["x-kinetix-locale"], "en", "forged locale ignored; defaults to en")
 
       local scrape = client.call(scenario.metrics_url, "GET", "/metrics", {}, nil).body
       check.at_least(
@@ -535,5 +536,114 @@ describe("public API proxy, security headers, early checks, and metrics", functi
          }
       )
       check.equal(capped.status, 429, "source IP cap stops rotating sub values on checkout")
+   end)
+
+   it("enforces X20 in-flight idempotency lock without caching completed answers", function()
+      local token_a = bearer_with("prn_idem_a", "customer", "access", "kinetix")
+      local token_b = bearer_with("prn_idem_b", "customer", "access", "kinetix")
+      local first: Answer = nil
+      local second: Answer = nil
+      local other_buyer: Answer = nil
+
+      local thread_a = ngx.thread.spawn(function(): string
+         first = client.edge(
+            "POST",
+            "/api/v1/orders/checkout?delay_ms=250",
+            {
+               host = "api.localhost:8443",
+               omit_origin = true,
+               headers = {
+                  ["Authorization"] = "Bearer " .. token_a,
+                  ["Idempotency-Key"] = "idem-flight-1",
+               },
+               body = '{"addressId":1}',
+            }
+         )
+         return ""
+      end)
+
+      ngx.sleep(0.05)
+
+      local thread_b = ngx.thread.spawn(function(): string
+         second = client.edge(
+            "POST",
+            "/api/v1/orders/checkout",
+            {
+               host = "api.localhost:8443",
+               omit_origin = true,
+               headers = {
+                  ["Authorization"] = "Bearer " .. token_a,
+                  ["Idempotency-Key"] = "idem-flight-1",
+               },
+               body = '{"addressId":1}',
+            }
+         )
+         return ""
+      end)
+
+      local thread_c = ngx.thread.spawn(function(): string
+         other_buyer = client.edge(
+            "POST",
+            "/api/v1/orders/checkout",
+            {
+               host = "api.localhost:8443",
+               omit_origin = true,
+               headers = {
+                  ["Authorization"] = "Bearer " .. token_b,
+                  ["Idempotency-Key"] = "idem-flight-1",
+               },
+               body = '{"addressId":1}',
+            }
+         )
+         return ""
+      end)
+
+      ngx.thread.wait(thread_a)
+      ngx.thread.wait(thread_b)
+      ngx.thread.wait(thread_c)
+
+      check.equal(first.status, 200, "first in-flight checkout succeeds")
+      check.equal(second.status, 409, "concurrent duplicate gets 409 IDEMPOTENCY_IN_PROGRESS")
+      check.equal(client.text(second, "error"), "IDEMPOTENCY_IN_PROGRESS", "conflict error code")
+      check.equal(other_buyer.status, 200, "same key from another buyer is isolated")
+      check.equal(#redis_admin.keys("edge:idem:*"), 0, "idempotency lock released on completion")
+
+      local retry = client.edge(
+         "POST",
+         "/api/v1/orders/checkout",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = {
+               ["Authorization"] = "Bearer " .. token_a,
+               ["Idempotency-Key"] = "idem-flight-1",
+            },
+            body = '{"addressId":1}',
+         }
+      )
+      check.equal(retry.status, 200, "sequential repeat forwards to owner instead of edge replay")
+
+      local failed_upstream = client.edge(
+         "POST",
+         "/api/v1/payment/wallet/customer/topup?close=1",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = {
+               ["Authorization"] = "Bearer " .. token_a,
+               ["Idempotency-Key"] = "idem-topup-fail",
+            },
+            body = '{"amount":1000}',
+         }
+      )
+      check.equal(failed_upstream.status, 503, "upstream drop returns 503")
+      check.equal(#redis_admin.keys("edge:idem:*"), 0, "idempotency lock released even when upstream fails")
+
+      local scrape = client.call(scenario.metrics_url, "GET", "/metrics", {}, nil).body
+      check.at_least(
+         metric_value(scrape, 'kinetix_edge_decisions_total{rule="idempotency",outcome="in_flight"}'),
+         1,
+         "in-flight conflict counted"
+      )
    end)
 end)

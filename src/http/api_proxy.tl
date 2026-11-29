@@ -8,6 +8,7 @@ local early_checks = require("http.early_checks")
 local errors = require("http.errors")
 local event_protocol = require("http.event_protocol")
 local forward_headers = require("http.forward_headers")
+local idempotency = require("http.idempotency")
 local ip_cidr = require("http.ip_cidr")
 local json_body = require("http.json_body")
 local kill_switches = require("http.kill_switches")
@@ -18,6 +19,7 @@ local rate_limiter = require("http.rate_limiter")
 local respond = require("http.respond")
 local settings = require("http.settings")
 local upstream_relay = require("http.upstream_relay")
+local type IdempotencyClaim = require("types.idempotency_claim")
 local type RequestContext = require("types.request_context")
 
 local record api_proxy
@@ -174,14 +176,34 @@ function api_proxy.serve(request: RequestContext)
       return respond.error("NOT_FOUND", request.request_id, nil)
    end
 
+   local claim: IdempotencyClaim = nil
+   if rule.require_idempotency and request.method == "POST" then
+      claim = idempotency.acquire(environment, rule, request, claims)
+      if not claim.ok then
+         if claim.unavailable then
+            return respond.error("SESSION_STORE_UNAVAILABLE", request.request_id, nil)
+         end
+
+         metrics.decision("idempotency", "in_flight")
+         logger.info(
+            "idempotency_in_flight",
+            { route = rule.name, principal_class = claims.principal_class, request_id = request.request_id }
+         )
+         return respond.error("IDEMPOTENCY_IN_PROGRESS", request.request_id, nil)
+      end
+
+      metrics.decision("idempotency", "acquired")
+   end
+
    local base = environment.api_upstream
    if rule.target == "identity" then
       base = environment.identity_url
    end
 
    local bearer = event_protocol.bearer_token(authorization)
-   local headers = forward_headers.api_upstream(request.headers, request, rule, bearer)
+   local headers = forward_headers.api_upstream(request.headers, request, rule, bearer, version_check.version)
    upstream_relay.send(request.request_id, request.method, base, path, rule.target, checked.body, headers)
+   idempotency.release(environment, claim)
 end
 
 return api_proxy

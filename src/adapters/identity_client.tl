@@ -27,6 +27,7 @@ local function post(
       ["Accept"] = "application/json",
       ["Content-Type"] = "application/json",
       ["X-Kinetix-Client"] = context.app.client,
+      ["X-Kinetix-Locale"] = context.locale or "en",
       ["X-Forwarded-For"] = context.client_address,
       ["X-Request-Id"] = context.request_id,
    }

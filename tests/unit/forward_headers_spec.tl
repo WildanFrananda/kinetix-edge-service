@@ -55,6 +55,7 @@ describe("forward_headers", function()
       check.equal(upstream["authorization"], "Bearer access-1", "bearer")
       check.equal(upstream["x-request-id"], "req-1", "request id")
       check.equal(upstream["x-forwarded-for"], "198.51.100.23", "browser address")
+      check.equal(upstream["x-kinetix-locale"], "id", "normalized locale hint")
       check.equal(upstream["content-type"], "application/json", "content type")
       check.equal(upstream["idempotency-key"], "k-1", "idempotency key")
       check.equal(upstream["accept-language"], "id, en", "repeated header")
@@ -115,23 +116,38 @@ describe("forward_headers", function()
          ["cookie"] = "secret=1",
          ["idempotency-key"] = "idem-1",
       }
-      local api_headers = forward_headers.api_upstream(browser, REQUEST, STRIP_RULE, "tok-1")
+      local api_headers = forward_headers.api_upstream(browser, REQUEST, STRIP_RULE, "tok-1", nil)
       check.equal(api_headers["authorization"], "Bearer tok-1", "bearer kept")
       check.equal(api_headers["idempotency-key"], "idem-1", "idempotency key kept")
+      check.equal(api_headers["x-kinetix-locale"], "en", "forged locale replaced with resolved default")
       check.absent(api_headers["x-kinetix-client"], "client stripped on non-identity routes")
       check.absent(api_headers["x-firebase-appcheck"], "appcheck stripped on non-identity routes")
       check.absent(api_headers["x-kinetix-origin"], "origin hint stripped")
-      check.absent(api_headers["x-kinetix-locale"], "locale hint stripped")
-      check.absent(api_headers["x-kinetix-app-version"], "app version hint stripped")
+      check.absent(api_headers["x-kinetix-app-version"], "unvalidated app version hint stripped")
       check.absent(api_headers["x-kinetix-experiment"], "experiment hint stripped")
       check.absent(api_headers["x-user-id"], "user id stripped")
       check.absent(api_headers["cookie"], "cookie stripped")
 
-      local id_headers = forward_headers.api_upstream(browser, REQUEST, IDENTITY_RULE, nil)
+      local versioned_headers = forward_headers.api_upstream(browser, REQUEST, STRIP_RULE, "tok-1", "1.2.3")
+      check.equal(versioned_headers["x-kinetix-app-version"], "1.2.3", "validated app version forwarded")
+
+      local id_headers = forward_headers.api_upstream(
+         {
+            ["x-kinetix-client"] = "courier",
+            ["x-firebase-appcheck"] = "appcheck-1",
+            ["x-kinetix-origin"] = "https://forged.example",
+            ["x-kinetix-locale"] = "id",
+            ["accept-language"] = "id-ID,en;q=0.8",
+         },
+         REQUEST,
+         IDENTITY_RULE,
+         nil,
+         "1.2.3"
+      )
       check.equal(id_headers["x-kinetix-client"], "courier", "client kept for identity")
       check.equal(id_headers["x-firebase-appcheck"], "appcheck-1", "appcheck kept for identity")
-      check.equal(id_headers["x-kinetix-app-version"], "9.9.9", "app version kept for identity")
+      check.equal(id_headers["x-kinetix-app-version"], "1.2.3", "app version kept for identity")
+      check.equal(id_headers["x-kinetix-locale"], "id", "accept-language resolved to id")
       check.absent(id_headers["x-kinetix-origin"], "origin hint still stripped for identity")
-      check.absent(id_headers["x-kinetix-locale"], "locale hint still stripped for identity")
    end)
 end)

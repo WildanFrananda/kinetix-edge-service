@@ -15,6 +15,7 @@ local record metrics
    revocation_outcomes: {string}
    principal_classes: {string}
    early_check_outcomes: {string}
+   idempotency_outcomes: {string}
    webhook_outcomes: {string}
    app_version_outcomes: {string}
    auth_outcomes: {string}
@@ -122,6 +123,11 @@ metrics.early_check_outcomes = {
    "payload_too_large",
    "json_required",
    "invalid_json",
+}
+
+metrics.idempotency_outcomes = {
+   "acquired",
+   "in_flight",
 }
 
 local REQUESTS = "kinetix_http_requests_total"
@@ -381,6 +387,10 @@ function metrics.prepublish()
 
    for _, outcome in ipairs(metrics.early_check_outcomes) do
       zero(series(DECISIONS, { { "rule", "early_check" }, { "outcome", outcome } }))
+   end
+
+   for _, outcome in ipairs(metrics.idempotency_outcomes) do
+      zero(series(DECISIONS, { { "rule", "idempotency" }, { "outcome", outcome } }))
    end
 end
 

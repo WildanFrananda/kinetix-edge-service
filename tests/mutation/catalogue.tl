@@ -773,6 +773,45 @@ catalogue.mutations = {
       unit = {},
       integration = { "event_socket" },
    },
+   {
+      id = "x17-locale-normalization",
+      check = "X17 maps supported Accept-Language tags to id instead of always defaulting to en",
+      file = "src/http/locale.tl",
+      old = "            local matched = primary ~= nil and SUPPORTED[primary] or nil",
+      new = "            local matched = primary ~= nil and SUPPORTED[primary] == \"en\" and \"en\" or nil",
+      unit = { "locale" },
+      integration = { "api_proxy" },
+   },
+   {
+      id = "x19-locale-hint-set",
+      check = "X19 strips client-forged X-Kinetix-Locale instead of forwarding it",
+      file = "src/http/forward_headers.tl",
+      old = "   headers[\"x-kinetix-locale\"] = context.locale or locale.resolve(raw_accept)",
+      new = "   headers[\"x-kinetix-locale\"] = context.locale or locale.resolve(raw_accept)\n"
+         .. "   if browser[\"x-kinetix-locale\"] ~= nil then\n"
+         .. "      headers[\"x-kinetix-locale\"] = joined(browser[\"x-kinetix-locale\"])\n"
+         .. "   end",
+      unit = { "forward_headers" },
+      integration = { "api_proxy" },
+   },
+   {
+      id = "x20-idempotency-in-flight",
+      check = "X20 refuses concurrent duplicate POSTs with 409 IDEMPOTENCY_IN_PROGRESS",
+      file = "src/http/api_proxy.tl",
+      old = "      if not claim.ok then",
+      new = "      if false and not claim.ok then",
+      unit = {},
+      integration = { "api_proxy" },
+   },
+   {
+      id = "x20-idempotency-fail-closed",
+      check = "X20 idempotency fails closed when Redis claim is unavailable",
+      file = "src/http/idempotency.tl",
+      old = "   if not acquired then",
+      new = "   if not acquired and not unavailable then",
+      unit = { "idempotency" },
+      integration = {},
+   },
 }
 
 return catalogue
