@@ -50,12 +50,14 @@ describe("forward_headers", function()
          REQUEST,
          "access-1",
          nil,
-         nil
+         nil,
+         "order=control"
       )
       check.equal(upstream["authorization"], "Bearer access-1", "bearer")
       check.equal(upstream["x-request-id"], "req-1", "request id")
       check.equal(upstream["x-forwarded-for"], "198.51.100.23", "browser address")
       check.equal(upstream["x-kinetix-locale"], "id", "normalized locale hint")
+      check.equal(upstream["x-kinetix-experiment"], "order=control", "experiment hint")
       check.equal(upstream["content-type"], "application/json", "content type")
       check.equal(upstream["idempotency-key"], "k-1", "idempotency key")
       check.equal(upstream["accept-language"], "id, en", "repeated header")
@@ -66,7 +68,7 @@ describe("forward_headers", function()
 
    it("names the application to identity only when the call goes to identity", function()
       local browser = { ["x-kinetix-client"] = "courier-app" }
-      local upstream = forward_headers.upstream(browser, REQUEST, "access-1", "seller-web", nil)
+      local upstream = forward_headers.upstream(browser, REQUEST, "access-1", "seller-web", nil, nil)
       check.equal(upstream["x-kinetix-client"], "seller-web", "the edge's own client name, not the browser's")
    end)
 
@@ -77,11 +79,12 @@ describe("forward_headers", function()
          REQUEST,
          "access-1",
          "backoffice",
-         "https://backoffice.localhost:8443"
+         "https://backoffice.localhost:8443",
+         nil
       )
       check.equal(named["x-kinetix-origin"], "https://backoffice.localhost:8443", "the face the edge matched")
 
-      local unnamed = forward_headers.upstream(browser, REQUEST, "access-1", "backoffice", nil)
+      local unnamed = forward_headers.upstream(browser, REQUEST, "access-1", "backoffice", nil, nil)
       check.absent(unnamed["x-kinetix-origin"], "the browser's own header stays behind")
    end)
 
@@ -116,7 +119,7 @@ describe("forward_headers", function()
          ["cookie"] = "secret=1",
          ["idempotency-key"] = "idem-1",
       }
-      local api_headers = forward_headers.api_upstream(browser, REQUEST, STRIP_RULE, "tok-1", nil)
+      local api_headers = forward_headers.api_upstream(browser, REQUEST, STRIP_RULE, "tok-1", nil, nil)
       check.equal(api_headers["authorization"], "Bearer tok-1", "bearer kept")
       check.equal(api_headers["idempotency-key"], "idem-1", "idempotency key kept")
       check.equal(api_headers["x-kinetix-locale"], "en", "forged locale replaced with resolved default")
@@ -128,8 +131,16 @@ describe("forward_headers", function()
       check.absent(api_headers["x-user-id"], "user id stripped")
       check.absent(api_headers["cookie"], "cookie stripped")
 
-      local versioned_headers = forward_headers.api_upstream(browser, REQUEST, STRIP_RULE, "tok-1", "1.2.3")
+      local versioned_headers = forward_headers.api_upstream(
+         browser,
+         REQUEST,
+         STRIP_RULE,
+         "tok-1",
+         "1.2.3",
+         "order=canary"
+      )
       check.equal(versioned_headers["x-kinetix-app-version"], "1.2.3", "validated app version forwarded")
+      check.equal(versioned_headers["x-kinetix-experiment"], "order=canary", "validated experiment forwarded")
 
       local id_headers = forward_headers.api_upstream(
          {
@@ -142,12 +153,14 @@ describe("forward_headers", function()
          REQUEST,
          IDENTITY_RULE,
          nil,
-         "1.2.3"
+         "1.2.3",
+         "identity=control"
       )
       check.equal(id_headers["x-kinetix-client"], "courier", "client kept for identity")
       check.equal(id_headers["x-firebase-appcheck"], "appcheck-1", "appcheck kept for identity")
       check.equal(id_headers["x-kinetix-app-version"], "1.2.3", "app version kept for identity")
       check.equal(id_headers["x-kinetix-locale"], "id", "accept-language resolved to id")
+      check.equal(id_headers["x-kinetix-experiment"], "identity=control", "experiment hint set for identity")
       check.absent(id_headers["x-kinetix-origin"], "origin hint still stripped for identity")
    end)
 end)

@@ -160,6 +160,18 @@ function environment.read(getenv: function(string): string): Environment, {strin
       "KINETIX_SERVICE_VERSION must identify a build"
    )
 
+   local raw_identity_canary = getenv("IDENTITY_CANARY_HTTP_URL")
+   local identity_canary_url = raw_identity_canary ~= nil and trimmed(raw_identity_canary) or ""
+   if identity_canary_url ~= "" then
+      check(
+         problems,
+         is_base_url(identity_canary_url),
+         "IDENTITY_CANARY_HTTP_URL must be http(s)://host[:port] with no path"
+      )
+   else
+      identity_canary_url = nil
+   end
+
    if #problems > 0 then
       return nil, problems
    end
@@ -170,6 +182,7 @@ function environment.read(getenv: function(string): string): Environment, {strin
       redis_user = values["EDGE_REDIS_USER"],
       redis_password = values["EDGE_REDIS_PASSWORD"],
       identity_url = values["IDENTITY_HTTP_URL"],
+      identity_canary_url = identity_canary_url,
       api_upstream = values["EDGE_API_UPSTREAM"],
       backoffice_origins = origins,
       seller_host = values["KINETIX_SELLER_HOST"],

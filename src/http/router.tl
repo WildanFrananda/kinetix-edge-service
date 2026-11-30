@@ -1,8 +1,10 @@
 local api_proxy = require("http.api_proxy")
 local api_routes = require("config.api_routes")
+local canary_endpoint = require("http.canary_endpoint")
 local context = require("http.context")
 local csrf = require("http.csrf")
 local event_socket = require("http.event_socket")
+local flag_endpoint = require("http.flag_endpoint")
 local forward = require("http.forward")
 local forwarding = require("config.forwarding")
 local health = require("http.health")
@@ -149,6 +151,58 @@ router.routes = {
       for_app = true,
       offered = offers_backoffice,
       handler = kill_switch_endpoint.serve,
+   },
+   {
+      path = "/bff/edge/flags",
+      prefix = false,
+      name = "/bff/edge/flags",
+      methods = { "GET" },
+      for_app = true,
+      offered = offers_backoffice,
+      handler = flag_endpoint.list,
+   },
+   {
+      path = "/bff/edge/flags",
+      prefix = true,
+      name = "/bff/edge/flags/{name}",
+      methods = { "GET", "PUT", "DELETE" },
+      for_app = true,
+      offered = offers_backoffice,
+      handler = flag_endpoint.serve_admin,
+   },
+   {
+      path = "/bff/edge/canaries",
+      prefix = false,
+      name = "/bff/edge/canaries",
+      methods = { "GET" },
+      for_app = true,
+      offered = offers_backoffice,
+      handler = canary_endpoint.list,
+   },
+   {
+      path = "/bff/edge/canaries",
+      prefix = true,
+      name = "/bff/edge/canaries/{service}",
+      methods = { "GET", "PUT", "DELETE" },
+      for_app = true,
+      offered = offers_backoffice,
+      handler = canary_endpoint.serve,
+   },
+   {
+      path = "/bff/flags",
+      prefix = false,
+      name = "/bff/flags",
+      methods = { "GET" },
+      for_app = true,
+      handler = flag_endpoint.serve_session,
+   },
+   {
+      path = "/api/v1/edge/flags",
+      prefix = false,
+      name = "/api/v1/edge/flags",
+      methods = { "GET" },
+      for_app = false,
+      handler = flag_endpoint.serve_public,
    },
    {
       path = "/bff/ws/v1/matching/merchant",

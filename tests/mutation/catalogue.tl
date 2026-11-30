@@ -827,6 +827,43 @@ catalogue.mutations = {
       unit = { "idempotency" },
       integration = {},
    },
+   {
+      id = "x9-canary-principal-allowlist",
+      check = "X9 selects canary for explicitly listed principals even at 0 percent",
+      file = "src/http/canaries.tl",
+      old = "      if rollout.contains(state.principals, subject) then\n         active = true",
+      new = "      if false and rollout.contains(state.principals, subject) then\n         active = true",
+      unit = { "canaries" },
+      integration = {},
+   },
+   {
+      id = "x10-flag-min-app-version-gate",
+      check = "X10 refuses feature flags when client app version is below minAppVersion",
+      file = "src/http/flags.tl",
+      old = "      if cmp == nil or cmp < 0 then",
+      new = "      if cmp ~= nil and cmp < 0 and false then",
+      unit = { "flags" },
+      integration = {},
+   },
+   {
+      id = "x19-experiment-override-spoof",
+      check = "X19 sets edge-chosen experiment header on upstream API calls",
+      file = "src/http/forward_headers.tl",
+      old = "   if validated_version ~= nil and validated_version ~= \"\" then\n"
+         .. "      headers[\"x-kinetix-app-version\"] = validated_version\n"
+         .. "   end\n\n"
+         .. "   if experiment ~= nil and experiment ~= \"\" then\n"
+         .. "      headers[\"x-kinetix-experiment\"] = experiment\n"
+         .. "   end",
+      new = "   if validated_version ~= nil and validated_version ~= \"\" then\n"
+         .. "      headers[\"x-kinetix-app-version\"] = validated_version\n"
+         .. "   end\n\n"
+         .. "   if experiment ~= nil and experiment ~= \"\" and false then\n"
+         .. "      headers[\"x-kinetix-experiment\"] = experiment\n"
+         .. "   end",
+      unit = { "forward_headers" },
+      integration = { "flags_canaries" },
+   },
 }
 
 return catalogue

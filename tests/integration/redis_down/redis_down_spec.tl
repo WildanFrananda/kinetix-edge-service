@@ -30,9 +30,14 @@ describe("with Redis unreachable", function()
       check.equal(fake.count("login"), 0, "identity not asked")
    end)
 
-   it("answers 503 for the session, the API and logout, and never says signed out", function()
+   it("answers 503 for the session, the API, edge flags and logout, and never says signed out", function()
       unavailable(client.edge("GET", "/bff/session", { cookie = ANY_SESSION }), "session")
       unavailable(client.edge("GET", "/bff/api/v1/orders", { cookie = ANY_SESSION }), "api")
+      unavailable(client.edge("GET", "/bff/flags", { cookie = ANY_SESSION }), "bff flags")
+      unavailable(
+         client.edge("GET", "/api/v1/edge/flags", { host = "api.localhost:8443", omit_origin = true }),
+         "public edge flags"
+      )
       unavailable(client.edge("POST", "/bff/logout", { cookie = ANY_SESSION }), "logout")
       unavailable(client.edge("POST", "/bff/2fa/verify", { body = client.json({ code = "123456" }) }), "verify")
       unavailable(

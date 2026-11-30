@@ -4,6 +4,7 @@ local record Environment
    redis_user: string
    redis_password: string
    identity_url: string
+   identity_canary_url: string
    api_upstream: string
    backoffice_origins: {string}
    seller_host: string

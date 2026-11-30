@@ -171,6 +171,15 @@ function redis_store.claim(client: redis.Client, key: string, owner: string, ttl
    return reply == "OK", nil
 end
 
+function redis_store.write_px(client: redis.Client, key: string, value: string, ttl_ms: integer): boolean, string
+   local reply, failure = client:set(key, value, "PX", tostring(ttl_ms))
+   if not reply then
+      return false, failed(client, failure)
+   end
+
+   return reply == "OK", nil
+end
+
 function redis_store.read(client: redis.Client, key: string): string, string
    local reply, failure = client:get(key)
    if not reply then
