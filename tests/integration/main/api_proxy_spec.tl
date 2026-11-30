@@ -562,7 +562,17 @@ describe("public API proxy, security headers, early checks, and metrics", functi
          return ""
       end)
 
-      ngx.sleep(0.05)
+      local claimed_in_redis = false
+      for _ = 1, 100 do
+         if #redis_admin.keys("edge:idem:*") > 0 then
+            claimed_in_redis = true
+            break
+         end
+
+         ngx.sleep(0.01)
+      end
+
+      check.truthy(claimed_in_redis, "first request acquired idempotency claim before timeout")
 
       local thread_b = ngx.thread.spawn(function(): string
          second = client.edge(

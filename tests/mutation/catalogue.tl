@@ -795,6 +795,21 @@ catalogue.mutations = {
       integration = { "api_proxy" },
    },
    {
+      id = "x19-unvalidated-app-version-stripped",
+      check = "X19 strips unvalidated X-Kinetix-App-Version when validated version is absent",
+      file = "src/http/forward_headers.tl",
+      old = "   if validated_version ~= nil and validated_version ~= \"\" then\n"
+         .. "      headers[\"x-kinetix-app-version\"] = validated_version\n"
+         .. "   end",
+      new = "   if validated_version ~= nil and validated_version ~= \"\" then\n"
+         .. "      headers[\"x-kinetix-app-version\"] = validated_version\n"
+         .. "   elseif browser[\"x-kinetix-app-version\"] ~= nil then\n"
+         .. "      headers[\"x-kinetix-app-version\"] = joined(browser[\"x-kinetix-app-version\"])\n"
+         .. "   end",
+      unit = { "forward_headers" },
+      integration = {},
+   },
+   {
       id = "x20-idempotency-in-flight",
       check = "X20 refuses concurrent duplicate POSTs with 409 IDEMPOTENCY_IN_PROGRESS",
       file = "src/http/api_proxy.tl",

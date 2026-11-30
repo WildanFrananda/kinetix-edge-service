@@ -1,3 +1,4 @@
+local clock = require("adapters.clock")
 local context = require("http.context")
 local digest = require("adapters.digest")
 local idempotency_store = require("adapters.idempotency_store")
@@ -10,9 +11,11 @@ local type RequestContext = require("types.request_context")
 
 local record idempotency
    type AcquireFn = function(Environment, string, integer): boolean, boolean, string
+   type ReleaseFn = function(Environment, string, string)
 end
 
 local IDEM_PREFIX = "edge:idem:"
+local RELEASE_GUARD_MS = 5000
 
 local function trimmed(value: string): string
    return (string.gsub(value, "^%s*(.-)%s*$", "%1"))
@@ -45,7 +48,7 @@ function idempotency.acquire_with(
       return { ok = false, unavailable = unavailable, key = key }
    end
 
-   return { ok = true, unavailable = false, key = key, owner = owner }
+   return { ok = true, unavailable = false, key = key, owner = owner, claimed_at_ms = clock.now_ms() }
 end
 
 function idempotency.acquire(
@@ -57,10 +60,25 @@ function idempotency.acquire(
    return idempotency.acquire_with(idempotency_store.acquire, environment, rule, request, claims)
 end
 
-function idempotency.release(environment: Environment, claim: IdempotencyClaim)
+function idempotency.release_with(
+   release_fn: idempotency.ReleaseFn,
+   now_ms: integer,
+   environment: Environment,
+   claim: IdempotencyClaim
+)
    if claim ~= nil and claim.ok and claim.key ~= nil and claim.owner ~= nil then
-      idempotency_store.release(environment, claim.key, claim.owner)
+      if claim.claimed_at_ms ~= nil
+         and now_ms - claim.claimed_at_ms >= timing.idempotency_lock_ms - RELEASE_GUARD_MS
+      then
+         return
+      end
+
+      release_fn(environment, claim.key, claim.owner)
    end
+end
+
+function idempotency.release(environment: Environment, claim: IdempotencyClaim)
+   idempotency.release_with(idempotency_store.release, clock.now_ms(), environment, claim)
 end
 
 return idempotency

@@ -118,4 +118,24 @@ describe("idempotency", function()
       check.equal(down.ok, false, "refused when Redis unavailable")
       check.equal(down.unavailable, true, "marked unavailable")
    end)
+
+   it("releases the lock while safely inside the lease window and skips release near expiry", function()
+      local released = 0
+      local claim = {
+         ok = true,
+         unavailable = false,
+         key = "edge:idem:abc",
+         owner = "owner-1",
+         claimed_at_ms = 100000,
+      }
+      local function count_release(_env: Environment, _key: string, _owner: string)
+         released = released + 1
+      end
+
+      idempotency.release_with(count_release, 110000, ENV, claim)
+      check.equal(released, 1, "released when comfortably inside lease")
+
+      idempotency.release_with(count_release, 190000, ENV, claim)
+      check.equal(released, 1, "skipped release within 5s guard window")
+   end)
 end)
