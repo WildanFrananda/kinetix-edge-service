@@ -46,6 +46,8 @@ describe("metrics", function()
          "socket cap decision prepublished")
       check.present(line_of(text, "kinetix_edge_decisions_total{rule=\"ws_command\",outcome=\"refused\"} 0"),
          "ws command decision prepublished")
+      check.present(line_of(text, "kinetix_edge_decisions_total{rule=\"idempotency\",outcome=\"in_flight\"} 0"),
+         "idempotency decision prepublished")
    end)
 
    it("records proxied API metrics by route and principal class and edge decisions", function()

@@ -1,5 +1,6 @@
 local forwarding = require("config.forwarding")
 local http = require("resty.http")
+local locale = require("http.locale")
 local type ApiRouteRule = require("types.api_route_rule")
 local type RequestContext = require("types.request_context")
 
@@ -36,6 +37,9 @@ local function base_upstream(browser: {string: http.HeaderValue}, context: Reque
 
    headers["x-request-id"] = context.request_id
    headers["x-forwarded-for"] = context.client_address
+   local accept_language = browser["accept-language"]
+   local raw_accept = accept_language ~= nil and joined(accept_language) or nil
+   headers["x-kinetix-locale"] = context.locale or locale.resolve(raw_accept)
 
    return headers
 end
@@ -64,11 +68,16 @@ function forward_headers.api_upstream(
    browser: {string: http.HeaderValue},
    context: RequestContext,
    rule: ApiRouteRule,
-   bearer_token: string
+   bearer_token: string,
+   validated_version: string
 ): {string: string}
    local headers = base_upstream(browser, context)
    if bearer_token ~= nil then
       headers["authorization"] = "Bearer " .. bearer_token
+   end
+
+   if validated_version ~= nil and validated_version ~= "" then
+      headers["x-kinetix-app-version"] = validated_version
    end
 
    if not rule.strip_client_header then
@@ -80,11 +89,6 @@ function forward_headers.api_upstream(
       local app_check = browser["x-firebase-appcheck"]
       if app_check ~= nil then
          headers["x-firebase-appcheck"] = joined(app_check)
-      end
-
-      local app_version = browser["x-kinetix-app-version"]
-      if app_version ~= nil then
-         headers["x-kinetix-app-version"] = joined(app_version)
       end
    end
 

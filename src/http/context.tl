@@ -1,5 +1,6 @@
 local client_address = require("http.client_address")
 local http = require("resty.http")
+local locale = require("http.locale")
 local request_id = require("http.request_id")
 local settings = require("http.settings")
 local type AppPolicy = require("types.app_policy")
@@ -59,7 +60,12 @@ function context.request_id(headers: {string: http.HeaderValue}): string
 end
 
 function context.build(headers: {string: http.HeaderValue}, id: string, for_app: boolean): RequestContext, string
-   local built: RequestContext = { request_id = id, method = ngx.req.get_method(), headers = headers }
+   local built: RequestContext = {
+      request_id = id,
+      locale = locale.resolve(context.joined(headers, "accept-language", ",")),
+      method = ngx.req.get_method(),
+      headers = headers,
+   }
    if not for_app then
       return built, nil
    end

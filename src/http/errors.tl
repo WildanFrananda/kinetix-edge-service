@@ -48,6 +48,11 @@ errors.catalogue = {
    NOT_FOUND = entry(404, "NOT_FOUND", "Nothing is served at this path."),
    METHOD_NOT_ALLOWED = entry(405, "METHOD_NOT_ALLOWED", "This path does not take that method."),
    EMAIL_TAKEN = entry(409, "EMAIL_TAKEN", "An account with this email address already exists. Sign in instead."),
+   IDEMPOTENCY_IN_PROGRESS = entry(
+      409,
+      "IDEMPOTENCY_IN_PROGRESS",
+      "A request with this Idempotency-Key is already in progress."
+   ),
    TWO_FACTOR_ALREADY_ENABLED = entry(
       409,
       "TWO_FACTOR_ALREADY_ENABLED",

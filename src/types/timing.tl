@@ -4,6 +4,7 @@ local record Timing
    refresh_wait_ms: integer
    refresh_poll_seconds: number
    pending_max_seconds: integer
+   idempotency_lock_ms: integer
    redis_timeout_ms: integer
    redis_keepalive_ms: integer
    redis_pool_size: integer

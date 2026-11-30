@@ -6,6 +6,7 @@ local timing: Timing = {
    refresh_wait_ms = 9000,
    refresh_poll_seconds = 0.025,
    pending_max_seconds = 600,
+   idempotency_lock_ms = 95000,
    redis_timeout_ms = 1000,
    redis_keepalive_ms = 60000,
    redis_pool_size = 64,
