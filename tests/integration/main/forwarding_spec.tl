@@ -36,6 +36,7 @@ describe("the API forwarder", function()
             headers = {
                ["Authorization"] = "Bearer forged",
                ["X-Kinetix-Client"] = "backoffice",
+               ["X-Kinetix-Experiment"] = "order=canary",
                ["X-User-Id"] = "7",
                ["Idempotency-Key"] = "k-1",
                ["Accept-Language"] = "id",
@@ -54,6 +55,7 @@ describe("the API forwarder", function()
       check.equal(headers["idempotency-key"], "k-1", "idempotency key")
       check.equal(headers["accept-language"], "id", "language")
       check.equal(headers["x-kinetix-locale"], "id", "normalized locale hint")
+      check.absent(headers["x-kinetix-experiment"], "spoofed experiment header stripped when no canary active")
       check.equal(headers["host"], "127.0.0.1:18002", "the upstream's own host, not the browser's")
       check.absent(headers["cookie"], "no cookie upstream")
       check.absent(headers["x-kinetix-client"], "no client name upstream")

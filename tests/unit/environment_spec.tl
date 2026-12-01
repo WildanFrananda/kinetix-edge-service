@@ -121,4 +121,29 @@ describe("environment", function()
       values["KINETIX_SELLER_HOST"] = "backoffice.example.com:8443"
       check.absent(read(values), "same host, another port")
    end)
+
+   it("reads optional IDENTITY_CANARY_HTTP_URL only when configured and validates its base URL", function()
+      local baseline = read(complete())
+      check.absent(baseline.identity_canary_url, "absent when unset")
+
+      local blank = complete()
+      blank["IDENTITY_CANARY_HTTP_URL"] = "   "
+      check.absent(read(blank).identity_canary_url, "absent when blank")
+
+      local valid = complete()
+      valid["IDENTITY_CANARY_HTTP_URL"] = "http://kinetix-identity-canary:5000"
+      local parsed, problems = read(valid)
+      check.equal(#problems, 0, "no problem for valid canary URL")
+      check.equal(parsed.identity_canary_url, "http://kinetix-identity-canary:5000", "canary URL parsed")
+
+      local bad = complete()
+      bad["IDENTITY_CANARY_HTTP_URL"] = "http://kinetix-identity-canary:5000/bad"
+      local rejected, bad_problems = read(bad)
+      check.absent(rejected, "path in canary URL rejected")
+      check.equal(
+         bad_problems[1],
+         "IDENTITY_CANARY_HTTP_URL must be http(s)://host[:port] with no path",
+         "canary URL problem"
+      )
+   end)
 end)

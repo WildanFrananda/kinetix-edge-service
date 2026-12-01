@@ -16,6 +16,8 @@ local record metrics
    principal_classes: {string}
    early_check_outcomes: {string}
    idempotency_outcomes: {string}
+   canary_outcomes: {string}
+   flag_outcomes: {string}
    webhook_outcomes: {string}
    app_version_outcomes: {string}
    auth_outcomes: {string}
@@ -128,6 +130,16 @@ metrics.early_check_outcomes = {
 metrics.idempotency_outcomes = {
    "acquired",
    "in_flight",
+}
+
+metrics.canary_outcomes = {
+   "canary",
+   "control",
+}
+
+metrics.flag_outcomes = {
+   "evaluated",
+   "unavailable",
 }
 
 local REQUESTS = "kinetix_http_requests_total"
@@ -391,6 +403,14 @@ function metrics.prepublish()
 
    for _, outcome in ipairs(metrics.idempotency_outcomes) do
       zero(series(DECISIONS, { { "rule", "idempotency" }, { "outcome", outcome } }))
+   end
+
+   for _, outcome in ipairs(metrics.canary_outcomes) do
+      zero(series(DECISIONS, { { "rule", "canary" }, { "outcome", outcome } }))
+   end
+
+   for _, outcome in ipairs(metrics.flag_outcomes) do
+      zero(series(DECISIONS, { { "rule", "flag" }, { "outcome", outcome } }))
    end
 end
 

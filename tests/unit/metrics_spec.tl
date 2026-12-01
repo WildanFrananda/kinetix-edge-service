@@ -48,6 +48,10 @@ describe("metrics", function()
          "ws command decision prepublished")
       check.present(line_of(text, "kinetix_edge_decisions_total{rule=\"idempotency\",outcome=\"in_flight\"} 0"),
          "idempotency decision prepublished")
+      check.present(line_of(text, "kinetix_edge_decisions_total{rule=\"canary\",outcome=\"canary\"} 0"),
+         "canary decision prepublished")
+      check.present(line_of(text, "kinetix_edge_decisions_total{rule=\"flag\",outcome=\"evaluated\"} 0"),
+         "flag decision prepublished")
    end)
 
    it("records proxied API metrics by route and principal class and edge decisions", function()

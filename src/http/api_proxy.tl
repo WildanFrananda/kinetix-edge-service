@@ -2,6 +2,7 @@ local api_auth = require("config.api_auth")
 local api_path = require("http.api_path")
 local api_routes = require("config.api_routes")
 local app_version = require("http.app_version")
+local canaries = require("http.canaries")
 local client_address = require("http.client_address")
 local context = require("http.context")
 local early_checks = require("http.early_checks")
@@ -195,13 +196,36 @@ function api_proxy.serve(request: RequestContext)
       metrics.decision("idempotency", "acquired")
    end
 
+   local experiment: string = nil
+   local canary_active = false
+   if rule.allowed_cidrs == nil then
+      local service = api_path.service_of(path)
+      local decision = canaries.evaluate(environment, service, claims.sub)
+      if decision.header_value ~= nil then
+         canary_active = decision.is_canary
+         experiment = decision.header_value
+         metrics.decision("canary", canary_active and "canary" or "control")
+      end
+   end
+
    local base = environment.api_upstream
    if rule.target == "identity" then
-      base = environment.identity_url
+      if canary_active and environment.identity_canary_url ~= nil then
+         base = environment.identity_canary_url
+      else
+         base = environment.identity_url
+      end
    end
 
    local bearer = event_protocol.bearer_token(authorization)
-   local headers = forward_headers.api_upstream(request.headers, request, rule, bearer, version_check.version)
+   local headers = forward_headers.api_upstream(
+      request.headers,
+      request,
+      rule,
+      bearer,
+      version_check.version,
+      experiment
+   )
    upstream_relay.send(request.request_id, request.method, base, path, rule.target, checked.body, headers)
    idempotency.release(environment, claim)
 end

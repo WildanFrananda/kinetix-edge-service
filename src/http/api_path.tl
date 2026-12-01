@@ -52,6 +52,9 @@ local function under_any(path: string, prefixes: {string}): boolean
    return false
 end
 
+local ORDER_PATHS: {string} = { "/api/v1/cart", "/api/v1/orders" }
+local PAYMENT_PATHS: {string} = { "/api/v1/payment" }
+
 function api_path.is_refused(path: string): boolean
    return under_any(path, forwarding.refused_paths)
 end
@@ -62,6 +65,26 @@ end
 
 function api_path.needs_face(path: string): boolean
    return under_any(path, forwarding.face_paths)
+end
+
+function api_path.service_of(path: string): string
+   if path == nil or path == "" then
+      return nil
+   end
+
+   if under_any(path, forwarding.identity_paths) then
+      return "identity"
+   end
+
+   if under_any(path, ORDER_PATHS) then
+      return "order"
+   end
+
+   if under_any(path, PAYMENT_PATHS) then
+      return "payment"
+   end
+
+   return nil
 end
 
 return api_path

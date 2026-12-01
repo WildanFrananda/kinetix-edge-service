@@ -49,7 +49,8 @@ function forward_headers.upstream(
    context: RequestContext,
    access_token: string,
    client: string,
-   face: string
+   face: string,
+   experiment: string
 ): {string: string}
    local headers = base_upstream(browser, context)
    headers["authorization"] = "Bearer " .. access_token
@@ -61,6 +62,10 @@ function forward_headers.upstream(
       headers["x-kinetix-origin"] = face
    end
 
+   if experiment ~= nil and experiment ~= "" then
+      headers["x-kinetix-experiment"] = experiment
+   end
+
    return headers
 end
 
@@ -69,7 +74,8 @@ function forward_headers.api_upstream(
    context: RequestContext,
    rule: ApiRouteRule,
    bearer_token: string,
-   validated_version: string
+   validated_version: string,
+   experiment: string
 ): {string: string}
    local headers = base_upstream(browser, context)
    if bearer_token ~= nil then
@@ -78,6 +84,10 @@ function forward_headers.api_upstream(
 
    if validated_version ~= nil and validated_version ~= "" then
       headers["x-kinetix-app-version"] = validated_version
+   end
+
+   if experiment ~= nil and experiment ~= "" then
+      headers["x-kinetix-experiment"] = experiment
    end
 
    if not rule.strip_client_header then

@@ -1,7 +1,9 @@
 local api_path = require("http.api_path")
+local canaries = require("http.canaries")
 local context = require("http.context")
 local forward_headers = require("http.forward_headers")
 local json_body = require("http.json_body")
+local metrics = require("adapters.metrics")
 local redis_store = require("adapters.redis_store")
 local respond = require("http.respond")
 local session_use = require("http.session_use")
@@ -26,12 +28,23 @@ local function relay(request: RequestContext, path: string, session: Session)
    end
 
    local environment = settings.current.environment
+   local service = api_path.service_of(path)
+   local decision = canaries.evaluate(environment, service, session.principal_id)
+   local experiment = decision.header_value
+   if experiment ~= nil then
+      metrics.decision("canary", decision.is_canary and "canary" or "control")
+   end
+
    local base = environment.api_upstream
    local dependency = "api"
    local client: string = nil
    local face: string = nil
    if api_path.is_identity(path) then
-      base = environment.identity_url
+      if decision.is_canary and environment.identity_canary_url ~= nil then
+         base = environment.identity_canary_url
+      else
+         base = environment.identity_url
+      end
       dependency = "identity"
       client = request.app.client
 
@@ -40,7 +53,14 @@ local function relay(request: RequestContext, path: string, session: Session)
       end
    end
 
-   local headers = forward_headers.upstream(request.headers, request, session.access_token, client, face)
+   local headers = forward_headers.upstream(
+      request.headers,
+      request,
+      session.access_token,
+      client,
+      face,
+      experiment
+   )
    upstream_relay.send(request.request_id, request.method, base, path, dependency, body, headers)
 end
 
