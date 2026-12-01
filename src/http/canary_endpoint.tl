@@ -84,12 +84,11 @@ function canary_endpoint.serve(request: RequestContext)
    end
 
    local body = json_body.object()
-   local raw_enabled = body ~= nil and body["enabled"] or nil
-   if not (raw_enabled is boolean) then
+   local enabled, enabled_ok = admin_guard.required_boolean(body, "enabled")
+   if not enabled_ok then
       return respond.error("INVALID_REQUEST", request.request_id, nil)
    end
 
-   local enabled = raw_enabled as boolean
    local percentage, pct_ok = admin_guard.optional_integer(body, "percentage", 0, 100)
    local principals, principals_ok = admin_guard.optional_principals(body)
    local variant, variant_ok = admin_guard.optional_variant(body)

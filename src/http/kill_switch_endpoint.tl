@@ -104,12 +104,11 @@ function kill_switch_endpoint.serve(request: RequestContext)
    end
 
    local body = json_body.object()
-   local raw_enabled = body ~= nil and body["enabled"] or nil
-   if not (raw_enabled is boolean) then
+   local enabled, enabled_ok = admin_guard.required_boolean(body, "enabled")
+   if not enabled_ok then
       return respond.error("INVALID_REQUEST", request.request_id, nil)
    end
 
-   local enabled = raw_enabled as boolean
    local message_key, key_ok = optional_message_key(body)
    local retry_after, retry_ok = admin_guard.optional_integer(body, "retryAfter", MIN_RETRY_AFTER, MAX_RETRY_AFTER)
    local ttl_seconds, ttl_ok = admin_guard.optional_integer(body, "ttlSeconds", MIN_TTL_SECONDS, MAX_TTL_SECONDS)

@@ -162,8 +162,16 @@ catalogue.mutations = {
       id = "single-flight",
       check = "one refresh per session at a time",
       file = "src/adapters/redis_store.tl",
-      old = "   return reply == \"OK\", nil",
-      new = "   return reply ~= nil, nil",
+      old = "   local reply, failure = client:set(key, owner, \"NX\", \"PX\", tostring(ttl_ms))\n"
+         .. "   if not reply then\n"
+         .. "      return false, failed(client, failure)\n"
+         .. "   end\n\n"
+         .. "   return reply == \"OK\", nil",
+      new = "   local reply, failure = client:set(key, owner, \"NX\", \"PX\", tostring(ttl_ms))\n"
+         .. "   if not reply then\n"
+         .. "      return false, failed(client, failure)\n"
+         .. "   end\n\n"
+         .. "   return reply ~= nil, nil",
       unit = {},
       integration = { "refresh" },
    },
@@ -740,11 +748,11 @@ catalogue.mutations = {
    {
       id = "x8-kill-switch-admin-role",
       check = "kill switch management refuses authenticated non-admin sessions",
-      file = "src/http/kill_switch_endpoint.tl",
+      file = "src/http/admin_guard.tl",
       old = "   if string.lower(session.role or \"\") ~= \"admin\" then",
       new = "   if false and string.lower(session.role or \"\") ~= \"admin\" then",
       unit = {},
-      integration = { "kill_switches" },
+      integration = { "kill_switches", "flags_canaries" },
    },
    {
       id = "x7-socket-cap-enforced",
@@ -863,6 +871,15 @@ catalogue.mutations = {
          .. "   end",
       unit = { "forward_headers" },
       integration = { "flags_canaries" },
+   },
+   {
+      id = "x19-experiment-browser-allowlist-spoof",
+      check = "X19 strips browser-supplied X-Kinetix-Experiment instead of allowing it through base_upstream",
+      file = "config/forwarding.tl",
+      old = "   \"accept-language\",\n   \"content-type\",",
+      new = "   \"accept-language\",\n   \"x-kinetix-experiment\",\n   \"content-type\",",
+      unit = { "forward_headers" },
+      integration = { "forwarding" },
    },
 }
 

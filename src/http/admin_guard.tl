@@ -144,6 +144,19 @@ function admin_guard.optional_roles(doc: cjson.Document): {string}, boolean
    )
 end
 
+function admin_guard.required_boolean(doc: cjson.Document, name: string): boolean, boolean
+   if doc == nil then
+      return false, false
+   end
+
+   local raw = doc[name]
+   if not (raw is boolean) then
+      return false, false
+   end
+
+   return raw as boolean, true
+end
+
 function admin_guard.optional_variant(doc: cjson.Document): string, boolean
    local raw = doc["variant"]
    if raw == nil then

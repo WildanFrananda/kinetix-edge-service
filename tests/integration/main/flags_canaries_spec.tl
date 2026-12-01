@@ -241,6 +241,18 @@ describe("X9 canaries, X10 remote flags, and X19 experiment hints", function()
       check.equal(bff_flags.status, 200, "browser session evaluates GET /bff/flags")
       check.equal(flag_entry(bff_flags, "courier_live_map")["enabled"], true, "default seller flag active")
 
+      local put_disabled = client.edge(
+         "PUT",
+         "/bff/edge/flags/flash_sale_ui",
+         {
+            app = "backoffice",
+            cookie = flows.session(admin_cookie),
+            body = '{"enabled":false}',
+         }
+      )
+      check.equal(put_disabled.status, 200, "PUT enabled=false succeeds for flags")
+      check.equal(client.flag(put_disabled, "enabled"), false, "flag switched off via PUT")
+
       local cleared = client.edge(
          "DELETE",
          "/bff/edge/flags/flash_sale_ui",
@@ -377,6 +389,19 @@ describe("X9 canaries, X10 remote flags, and X19 experiment hints", function()
       )
       check.equal(id_canary.status, 200, "identity canary succeeds")
       check.equal(client.header(id_canary, "X-Canary-Target"), "identity-canary", "switched to canary upstream")
+
+      local put_order_off = client.edge(
+         "PUT",
+         "/bff/edge/canaries/order",
+         {
+            app = "backoffice",
+            cookie = flows.session(admin_cookie),
+            body = '{"enabled":false}',
+         }
+      )
+      check.equal(put_order_off.status, 200, "PUT enabled=false succeeds for canaries")
+      check.equal(client.flag(put_order_off, "enabled"), false, "canary disabled via PUT")
+      check.equal(#redis_admin.keys("edge:canary:order"), 0, "order canary cleared on PUT enabled=false")
 
       local del_id = client.edge(
          "DELETE",
