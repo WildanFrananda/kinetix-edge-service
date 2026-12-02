@@ -76,6 +76,7 @@ start_fakes() {
   running="$running $!"
   wait_for http://127.0.0.1:18001/__fake/state
   wait_for http://127.0.0.1:18002/api/ready
+  wait_for http://127.0.0.1:18004/turnstile/health
 }
 
 edge_environment() {
@@ -100,6 +101,12 @@ start_edge() {
   cp -R build/lua "$edge/lua"
   if [ "$name" = short ]; then
     cp build/test/tests/integration/overrides/config/lifetimes.lua "$edge/lua/config/lifetimes.lua"
+  fi
+  if [ "$name" = turnstile ]; then
+    export TURNSTILE_VERIFY_URL=http://127.0.0.1:18004/turnstile/v0/siteverify
+    export TURNSTILE_SECRET_KEY=turnstile-test-secret
+  else
+    unset TURNSTILE_VERIFY_URL TURNSTILE_SECRET_KEY || true
   fi
   openresty -p "$edge/" -c conf/nginx.conf 2>>"$logs/edge.log" &
   edge_pid=$!
@@ -165,10 +172,11 @@ check_startup() {
   refuses_to_start "EDGE_REDIS_PORT must be a TCP port" EDGE_REDIS_PORT=redis
   refuses_to_start "EDGE_API_UPSTREAM must be http://host" EDGE_API_UPSTREAM=https://127.0.0.1:18002
   refuses_to_start "IDENTITY_CANARY_HTTP_URL must be http" IDENTITY_CANARY_HTTP_URL=http://127.0.0.1:18003/path
+  refuses_to_start "TURNSTILE_VERIFY_URL and TURNSTILE_SECRET_KEY" TURNSTILE_VERIFY_URL=http://127.0.0.1:18004/turnstile/v0/siteverify
 }
 
 check_logs() {
-  forbidden="__Host-kx fake-access fake-refresh fake-challenge fake-enrolment fake-passkey @example.test correct-password 123456 JBSWY3DPEHPK3PXP $EDGE_TEST_REDIS_EDGE_PASSWORD"
+  forbidden="__Host-kx fake-access fake-refresh fake-challenge fake-enrolment fake-passkey @example.test correct-password 123456 JBSWY3DPEHPK3PXP turnstile-test-secret $EDGE_TEST_REDIS_EDGE_PASSWORD"
   for needle in $forbidden; do
     if grep -qF -- "$needle" "$logs/edge.log"; then
       echo "the edge logged something it must never log ($needle)" >&2
@@ -192,6 +200,8 @@ edge_environment
 
 run_scenario main
 run_scenario short
+run_scenario turnstile
+unset TURNSTILE_VERIFY_URL TURNSTILE_SECRET_KEY || true
 
 real_port="$EDGE_REDIS_PORT"
 export EDGE_REDIS_PORT=1

@@ -18,6 +18,8 @@ local record metrics
    idempotency_outcomes: {string}
    canary_outcomes: {string}
    flag_outcomes: {string}
+   turnstile_outcomes: {string}
+   waiting_room_outcomes: {string}
    webhook_outcomes: {string}
    app_version_outcomes: {string}
    auth_outcomes: {string}
@@ -139,6 +141,19 @@ metrics.canary_outcomes = {
 
 metrics.flag_outcomes = {
    "evaluated",
+   "unavailable",
+}
+
+metrics.turnstile_outcomes = {
+   "passed",
+   "missing",
+   "failed",
+   "unavailable",
+}
+
+metrics.waiting_room_outcomes = {
+   "admitted",
+   "queued",
    "unavailable",
 }
 
@@ -411,6 +426,14 @@ function metrics.prepublish()
 
    for _, outcome in ipairs(metrics.flag_outcomes) do
       zero(series(DECISIONS, { { "rule", "flag" }, { "outcome", outcome } }))
+   end
+
+   for _, outcome in ipairs(metrics.turnstile_outcomes) do
+      zero(series(DECISIONS, { { "rule", "turnstile" }, { "outcome", outcome } }))
+   end
+
+   for _, outcome in ipairs(metrics.waiting_room_outcomes) do
+      zero(series(DECISIONS, { { "rule", "waiting_room" }, { "outcome", outcome } }))
    end
 end
 

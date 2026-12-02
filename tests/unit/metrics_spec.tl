@@ -52,6 +52,10 @@ describe("metrics", function()
          "canary decision prepublished")
       check.present(line_of(text, "kinetix_edge_decisions_total{rule=\"flag\",outcome=\"evaluated\"} 0"),
          "flag decision prepublished")
+      check.present(line_of(text, "kinetix_edge_decisions_total{rule=\"turnstile\",outcome=\"passed\"} 0"),
+         "turnstile decision prepublished")
+      check.present(line_of(text, "kinetix_edge_decisions_total{rule=\"waiting_room\",outcome=\"queued\"} 0"),
+         "waiting room decision prepublished")
    end)
 
    it("records proxied API metrics by route and principal class and edge decisions", function()

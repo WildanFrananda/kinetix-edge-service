@@ -19,12 +19,21 @@ local principal = require("http.principal")
 local rate_limiter = require("http.rate_limiter")
 local respond = require("http.respond")
 local settings = require("http.settings")
+local turnstile = require("http.turnstile")
 local upstream_relay = require("http.upstream_relay")
+local waiting_room = require("http.waiting_room")
 local type IdempotencyClaim = require("types.idempotency_claim")
 local type RequestContext = require("types.request_context")
 
 local record api_proxy
 end
+
+local TURNSTILE_ROUTES: {string: string} = {
+   ["/api/v1/auth/login"] = "login",
+   ["/api/v1/auth/register"] = "register",
+   ["/api/v1/couriers/register"] = "register",
+   ["/api/v1/orders/checkout"] = "checkout",
+}
 
 function api_proxy.serve(request: RequestContext)
    local rule = api_routes.match(ngx.var.uri)
@@ -175,6 +184,19 @@ function api_proxy.serve(request: RequestContext)
    local path = api_path.normalize(ngx.var.uri)
    if path == nil then
       return respond.error("NOT_FOUND", request.request_id, nil)
+   end
+
+   local turnstile_route = TURNSTILE_ROUTES[rule.name]
+   if turnstile_route ~= nil then
+      if not turnstile.enforce(environment, turnstile_route, rule.name, request, checked.body) then
+         return
+      end
+   end
+
+   if rule.name == "/api/v1/orders/checkout" then
+      if not waiting_room.enforce(environment, claims.sub, rule.name, request) then
+         return
+      end
    end
 
    local claim: IdempotencyClaim = nil

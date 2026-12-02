@@ -2,6 +2,7 @@ local cjson = require("cjson.safe")
 local errors = require("http.errors")
 local type EdgeError = require("types.edge_error")
 local type ErrorBody = require("types.error_body")
+local type WaitingRoomResult = require("types.waiting_room_result")
 
 local record respond
 end
@@ -69,6 +70,25 @@ function respond.feature_disabled(failure: EdgeError, request_id: string, retry_
       ngx.header["Retry-After"] = retry_after
    end
 
+   respond.json(failure.status, body, nil)
+end
+
+function respond.waiting_room_queued(
+   failure: EdgeError,
+   request_id: string,
+   result: WaitingRoomResult
+)
+   local body: ErrorBody = {
+      error = failure.code,
+      message = failure.message,
+      requestId = request_id,
+      position = result.position,
+      ahead = result.ahead,
+      totalQueued = result.total_queued,
+      pollAfterSeconds = result.poll_after_seconds,
+      waitingRoomUrl = "/api/v1/edge/waiting-room",
+   }
+   ngx.header["Retry-After"] = tostring(result.poll_after_seconds)
    respond.json(failure.status, body, nil)
 end
 

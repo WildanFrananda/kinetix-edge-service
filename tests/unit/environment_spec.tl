@@ -146,4 +146,33 @@ describe("environment", function()
          "canary URL problem"
       )
    end)
+
+   it("reads optional Turnstile env vars only as a valid pair", function()
+      local baseline = read(complete())
+      check.absent(baseline.turnstile_verify_url, "turnstile url absent when unset")
+      check.absent(baseline.turnstile_secret_key, "turnstile secret absent when unset")
+
+      local half = complete()
+      half["TURNSTILE_VERIFY_URL"] = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+      local rejected_half, half_problems = read(half)
+      check.absent(rejected_half, "half-configured turnstile rejected")
+      check.equal(
+         half_problems[1],
+         "TURNSTILE_VERIFY_URL and TURNSTILE_SECRET_KEY must be set together",
+         "paired turnstile message"
+      )
+
+      local bad_url = complete()
+      bad_url["TURNSTILE_VERIFY_URL"] = "not-a-url"
+      bad_url["TURNSTILE_SECRET_KEY"] = "secret-1"
+      local rejected_url = read(bad_url)
+      check.absent(rejected_url, "invalid turnstile url rejected")
+
+      local valid = complete()
+      valid["TURNSTILE_VERIFY_URL"] = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+      valid["TURNSTILE_SECRET_KEY"] = "secret-1"
+      local parsed, problems = read(valid)
+      check.equal(#problems, 0, "valid turnstile pair has no problems")
+      check.equal(parsed.turnstile_secret_key, "secret-1", "secret read")
+   end)
 end)

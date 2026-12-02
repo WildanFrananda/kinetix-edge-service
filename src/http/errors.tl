@@ -99,6 +99,26 @@ errors.catalogue = {
       "API_UNAVAILABLE",
       "The API could not be reached, and it is not known whether the request took effect. Read the current state first."
    ),
+   BOT_CHALLENGE_REQUIRED = entry(
+      403,
+      "BOT_CHALLENGE_REQUIRED",
+      "Complete the bot verification challenge before continuing."
+   ),
+   BOT_CHALLENGE_FAILED = entry(
+      403,
+      "BOT_CHALLENGE_FAILED",
+      "Bot verification was not accepted. Refresh the challenge and try again."
+   ),
+   BOT_CHALLENGE_UNAVAILABLE = entry(
+      503,
+      "BOT_CHALLENGE_UNAVAILABLE",
+      "Bot verification could not be reached. Try again later."
+   ),
+   WAITING_ROOM_QUEUED = entry(
+      429,
+      "WAITING_ROOM_QUEUED",
+      "High checkout demand right now. Poll the waiting room endpoint until admitted."
+   ),
 }
 
 local NGINX_REFUSALS: {integer: string} = {

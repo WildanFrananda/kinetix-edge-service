@@ -27,6 +27,8 @@ redis_store.commands = {
    "ZADD",
    "ZREMRANGEBYSCORE",
    "ZCARD",
+   "ZRANK",
+   "ZREM",
 }
 
 local function pool_of(environment: Environment): string

@@ -1,3 +1,4 @@
+local cjson = require("cjson.safe")
 local check = require("tests.support.check")
 local client = require("tests.support.client")
 local fake = require("tests.support.fake")
@@ -8,6 +9,17 @@ local type Answer = require("tests.support.types.answer")
 
 local ANY_SESSION = flows.session(string.rep("Q", 43))
 local ANY_PENDING = flows.pending(string.rep("P", 43))
+
+local function buyer_bearer(): string
+   local h = ngx.encode_base64('{"alg":"RS256","typ":"JWT"}', true)
+   local p = ngx.encode_base64(
+      cjson.encode({ sub = "prn_wr_down", role = "customer", token_use = "access", aud = "kinetix" }),
+      true
+   )
+   local header = string.gsub(string.gsub(h, "+", "-"), "/", "_")
+   local payload = string.gsub(string.gsub(p, "+", "-"), "/", "_")
+   return header .. "." .. payload .. ".sig"
+end
 
 local function unavailable(answer: Answer, label: string)
    check.equal(answer.status, 503, label)
@@ -37,6 +49,19 @@ describe("with Redis unreachable", function()
       unavailable(
          client.edge("GET", "/api/v1/edge/flags", { host = "api.localhost:8443", omit_origin = true }),
          "public edge flags"
+      )
+      unavailable(client.edge("GET", "/bff/waiting-room", { cookie = ANY_SESSION }), "bff waiting room")
+      unavailable(
+         client.edge(
+            "GET",
+            "/api/v1/edge/waiting-room",
+            {
+               host = "api.localhost:8443",
+               omit_origin = true,
+               headers = { ["Authorization"] = "Bearer " .. buyer_bearer() },
+            }
+         ),
+         "public waiting room"
       )
       unavailable(client.edge("POST", "/bff/logout", { cookie = ANY_SESSION }), "logout")
       unavailable(client.edge("POST", "/bff/2fa/verify", { body = client.json({ code = "123456" }) }), "verify")

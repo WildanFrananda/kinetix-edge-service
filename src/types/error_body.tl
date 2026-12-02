@@ -5,6 +5,11 @@ local record ErrorBody
    minimumVersion: string
    storeUrl: string
    messageKey: string
+   position: integer
+   ahead: integer
+   totalQueued: integer
+   pollAfterSeconds: integer
+   waitingRoomUrl: string
 end
 
 return ErrorBody

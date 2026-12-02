@@ -18,6 +18,8 @@ local respond = require("http.respond")
 local session_endpoint = require("http.session_endpoint")
 local sign_in = require("http.sign_in")
 local sign_up = require("http.sign_up")
+local turnstile_endpoint = require("http.turnstile_endpoint")
+local waiting_room_endpoint = require("http.waiting_room_endpoint")
 local type AppPolicy = require("types.app_policy")
 local type RequestContext = require("types.request_context")
 local type Route = require("types.route")
@@ -203,6 +205,40 @@ router.routes = {
       methods = { "GET" },
       for_app = false,
       handler = flag_endpoint.serve_public,
+   },
+   {
+      path = "/bff/waiting-room",
+      prefix = false,
+      name = "/bff/waiting-room",
+      methods = { "GET" },
+      for_app = true,
+      handler = waiting_room_endpoint.serve_session,
+   },
+   {
+      path = "/bff/edge/waiting-room",
+      prefix = false,
+      name = "/bff/edge/waiting-room",
+      methods = { "GET", "PUT", "DELETE" },
+      for_app = true,
+      offered = offers_backoffice,
+      handler = waiting_room_endpoint.serve_admin,
+   },
+   {
+      path = "/bff/edge/turnstile",
+      prefix = false,
+      name = "/bff/edge/turnstile",
+      methods = { "GET", "PUT", "DELETE" },
+      for_app = true,
+      offered = offers_backoffice,
+      handler = turnstile_endpoint.serve,
+   },
+   {
+      path = "/api/v1/edge/waiting-room",
+      prefix = false,
+      name = "/api/v1/edge/waiting-room",
+      methods = { "GET" },
+      for_app = false,
+      handler = waiting_room_endpoint.serve_public,
    },
    {
       path = "/bff/ws/v1/matching/merchant",
