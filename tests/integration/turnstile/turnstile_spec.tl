@@ -1,0 +1,221 @@
+local cjson = require("cjson.safe")
+local check = require("tests.support.check")
+local client = require("tests.support.client")
+local fake = require("tests.support.fake")
+local flows = require("tests.support.flows")
+local redis_admin = require("tests.support.redis_admin")
+local scenario = require("tests.support.scenario")
+
+local function encode_b64url(text: string): string
+   local encoded = ngx.encode_base64(text, true)
+   return (string.gsub(string.gsub(encoded, "+", "-"), "/", "_"))
+end
+
+local function buyer_bearer(): string
+   local header = encode_b64url('{"alg":"RS256","typ":"JWT"}')
+   local encoded_payload = cjson.encode({
+      sub = "prn_turnstile_1",
+      role = "customer",
+      token_use = "access",
+      aud = "kinetix",
+   })
+   local payload = encode_b64url(encoded_payload)
+   return header .. "." .. payload .. ".sig"
+end
+
+describe("X3 Cloudflare Turnstile bot challenge verification", function()
+   before_each(function()
+      fake.reset()
+      redis_admin.flush()
+   end)
+
+   it("verifies tokens across login, register, and checkout and respects admin route toggles", function()
+      local missing_login = client.edge(
+         "POST",
+         "/api/v1/auth/login",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            body = '{"email":"seller@example.test","password":"correct-password"}',
+         }
+      )
+      check.equal(missing_login.status, 403, "missing token refused on API login")
+      check.equal(client.text(missing_login, "error"), "BOT_CHALLENGE_REQUIRED", "required error code")
+      check.equal(fake.count("login"), 0, "identity never called without Turnstile token")
+
+      local bad_register = client.edge(
+         "POST",
+         "/api/v1/auth/register",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = { ["X-Turnstile-Token"] = "fail-token" },
+            body = '{"email":"bot@example.test","password":"correct-password"}',
+         }
+      )
+      check.equal(bad_register.status, 403, "invalid token refused on register")
+      check.equal(client.text(bad_register, "error"), "BOT_CHALLENGE_FAILED", "failed error code")
+
+      local outage_checkout = client.edge(
+         "POST",
+         "/api/v1/orders/checkout",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = {
+               ["Authorization"] = "Bearer " .. buyer_bearer(),
+               ["Idempotency-Key"] = "idem-ts-1",
+               ["X-Turnstile-Token"] = "unavailable-token",
+            },
+            body = '{"addressId":1}',
+         }
+      )
+      check.equal(outage_checkout.status, 503, "Turnstile 5xx fails closed with 503")
+      check.equal(client.text(outage_checkout, "error"), "BOT_CHALLENGE_UNAVAILABLE", "unavailable error code")
+
+      local ok_login = client.edge(
+         "POST",
+         "/api/v1/auth/login",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = {
+               ["X-Kinetix-Client"] = "seller-web",
+               ["X-Turnstile-Token"] = "valid-token",
+            },
+            body = '{"email":"seller@example.test","password":"correct-password"}',
+         }
+      )
+      check.equal(ok_login.status, 200, "valid header token admits API login")
+
+      local ok_body_register = client.edge(
+         "POST",
+         "/bff/register",
+         {
+            body = client.json({
+               email = "human@example.test",
+               password = "a-long-enough-password",
+               turnstileToken = "valid-token",
+            }),
+         }
+      )
+      check.equal(ok_body_register.status, 201, "valid body turnstileToken admits BFF register")
+
+      local ok_checkout = client.edge(
+         "POST",
+         "/api/v1/orders/checkout",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = {
+               ["Authorization"] = "Bearer " .. buyer_bearer(),
+               ["Idempotency-Key"] = "idem-ts-2",
+               ["X-Turnstile-Token"] = "valid-token",
+            },
+            body = '{"addressId":1}',
+         }
+      )
+      check.equal(ok_checkout.status, 200, "valid token admits checkout")
+
+      local bff_missing = client.edge(
+         "POST",
+         "/bff/login",
+         {
+            app = "backoffice",
+            body = client.json({ email = "admin-2fa@example.test", password = scenario.password }),
+         }
+      )
+      check.equal(bff_missing.status, 403, "missing token refused on BFF login")
+      check.equal(client.text(bff_missing, "error"), "BOT_CHALLENGE_REQUIRED", "BFF login required code")
+
+      local admin_sign_in = client.edge(
+         "POST",
+         "/bff/login",
+         {
+            app = "backoffice",
+            headers = { ["X-Turnstile-Token"] = "valid-token" },
+            body = client.json({ email = "admin-2fa@example.test", password = scenario.password }),
+         }
+      )
+      check.equal(admin_sign_in.status, 200, "admin login with valid token succeeds")
+      local pending = client.cookie_value(admin_sign_in, "__Host-kx_pending")
+      local admin_verified = client.edge(
+         "POST",
+         "/bff/2fa/verify",
+         { app = "backoffice", cookie = flows.pending(pending), body = client.json({ code = scenario.code }) }
+      )
+      check.equal(admin_verified.status, 200, "admin 2FA succeeds")
+      local admin_cookie = client.cookie_value(admin_verified, "__Host-kx_session")
+
+      local narrow = client.edge(
+         "PUT",
+         "/bff/edge/turnstile",
+         {
+            app = "backoffice",
+            cookie = flows.session(admin_cookie),
+            body = cjson.encode({
+               enabled = true,
+               routes = { "checkout" },
+               ttlSeconds = 300,
+               reason = "disable turnstile on login during outage",
+            }),
+         }
+      )
+      check.equal(narrow.status, 200, "turnstile narrowed to checkout only")
+      check.at_least(redis_admin.pttl("edge:turnstile:config"), 1, "turnstile config key has TTL")
+
+      local login_no_token = client.edge(
+         "POST",
+         "/api/v1/auth/login",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = { ["X-Kinetix-Client"] = "seller-web" },
+            body = '{"email":"seller@example.test","password":"correct-password"}',
+         }
+      )
+      check.equal(login_no_token.status, 200, "login succeeds without token when exempted from routes")
+
+      local checkout_still_blocked = client.edge(
+         "POST",
+         "/api/v1/orders/checkout",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = {
+               ["Authorization"] = "Bearer " .. buyer_bearer(),
+               ["Idempotency-Key"] = "idem-ts-3",
+            },
+            body = '{"addressId":1}',
+         }
+      )
+      check.equal(checkout_still_blocked.status, 403, "checkout still protected by Turnstile")
+
+      local turn_off = client.edge(
+         "PUT",
+         "/bff/edge/turnstile",
+         {
+            app = "backoffice",
+            cookie = flows.session(admin_cookie),
+            body = '{"enabled":false}',
+         }
+      )
+      check.equal(turn_off.status, 200, "turnstile disabled via PUT enabled=false")
+      check.equal(client.flag(turn_off, "enabled"), false, "disabled flag saved")
+
+      local checkout_bypassed = client.edge(
+         "POST",
+         "/api/v1/orders/checkout",
+         {
+            host = "api.localhost:8443",
+            omit_origin = true,
+            headers = {
+               ["Authorization"] = "Bearer " .. buyer_bearer(),
+               ["Idempotency-Key"] = "idem-ts-4",
+            },
+            body = '{"addressId":1}',
+         }
+      )
+      check.equal(checkout_bypassed.status, 200, "checkout bypassed while turnstile toggled off")
+   end)
+end)

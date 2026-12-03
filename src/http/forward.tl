@@ -9,7 +9,9 @@ local respond = require("http.respond")
 local session_use = require("http.session_use")
 local sessions = require("http.sessions")
 local settings = require("http.settings")
+local turnstile = require("http.turnstile")
 local upstream_relay = require("http.upstream_relay")
+local waiting_room = require("http.waiting_room")
 local type RequestContext = require("types.request_context")
 local type Session = require("types.session")
 
@@ -28,6 +30,16 @@ local function relay(request: RequestContext, path: string, session: Session)
    end
 
    local environment = settings.current.environment
+   if request.method == "POST" and string.lower(path) == "/api/v1/orders/checkout" then
+      if not turnstile.enforce(environment, "checkout", "/bff/api/v1/orders/checkout", request, body) then
+         return
+      end
+
+      if not waiting_room.enforce(environment, session.principal_id, "/bff/api/v1/orders/checkout", request) then
+         return
+      end
+   end
+
    local service = api_path.service_of(path)
    local decision = canaries.evaluate(environment, service, session.principal_id)
    local experiment = decision.header_value

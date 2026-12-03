@@ -172,6 +172,28 @@ function environment.read(getenv: function(string): string): Environment, {strin
       identity_canary_url = nil
    end
 
+   local raw_turnstile_url = getenv("TURNSTILE_VERIFY_URL")
+   local raw_turnstile_secret = getenv("TURNSTILE_SECRET_KEY")
+   local turnstile_verify_url = raw_turnstile_url ~= nil and trimmed(raw_turnstile_url) or ""
+   local turnstile_secret_key = raw_turnstile_secret ~= nil and trimmed(raw_turnstile_secret) or ""
+   if turnstile_verify_url ~= "" or turnstile_secret_key ~= "" then
+      check(
+         problems,
+         turnstile_verify_url ~= "" and turnstile_secret_key ~= "",
+         "TURNSTILE_VERIFY_URL and TURNSTILE_SECRET_KEY must be set together"
+      )
+      if turnstile_verify_url ~= "" then
+         local valid_url = string.match(turnstile_verify_url, "^https?://[%w%.%-]+$") ~= nil
+            or string.match(turnstile_verify_url, "^https?://[%w%.%-]+:%d+$") ~= nil
+            or string.match(turnstile_verify_url, "^https?://[%w%.%-]+/[^%s]*$") ~= nil
+            or string.match(turnstile_verify_url, "^https?://[%w%.%-]+:%d+/[^%s]*$") ~= nil
+         check(problems, valid_url, "TURNSTILE_VERIFY_URL must be a valid http(s) URL")
+      end
+   else
+      turnstile_verify_url = nil
+      turnstile_secret_key = nil
+   end
+
    if #problems > 0 then
       return nil, problems
    end
@@ -184,6 +206,8 @@ function environment.read(getenv: function(string): string): Environment, {strin
       identity_url = values["IDENTITY_HTTP_URL"],
       identity_canary_url = identity_canary_url,
       api_upstream = values["EDGE_API_UPSTREAM"],
+      turnstile_verify_url = turnstile_verify_url,
+      turnstile_secret_key = turnstile_secret_key,
       backoffice_origins = origins,
       seller_host = values["KINETIX_SELLER_HOST"],
       service_version = values["KINETIX_SERVICE_VERSION"],

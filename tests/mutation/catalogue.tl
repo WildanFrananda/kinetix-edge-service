@@ -881,6 +881,33 @@ catalogue.mutations = {
       unit = { "forward_headers" },
       integration = { "forwarding" },
    },
+   {
+      id = "x3-turnstile-token-required",
+      check = "X3 rejects missing Turnstile token with BOT_CHALLENGE_REQUIRED when enforced",
+      file = "src/http/turnstile.tl",
+      old = "   local token = turnstile.extract_token(headers, raw_body)\n   if token == nil then",
+      new = "   local token = turnstile.extract_token(headers, raw_body)\n   if false and token == nil then",
+      unit = { "turnstile" },
+      integration = {},
+   },
+   {
+      id = "x3-turnstile-fail-closed",
+      check = "X3 fails closed with BOT_CHALLENGE_UNAVAILABLE when Turnstile verification is unreachable",
+      file = "src/http/turnstile.tl",
+      old = "   local verified, unavailable = verifier(token)\n   if unavailable then",
+      new = "   local verified, unavailable = verifier(token)\n   if false and unavailable then",
+      unit = { "turnstile" },
+      integration = {},
+   },
+   {
+      id = "x4-waiting-room-fifo-gate",
+      check = "X4 admits buyers only when slots remain and their sorted-set rank is ahead of remaining slots",
+      file = "src/adapters/waiting_room_store.tl",
+      old = "   if remaining > 0 and rank < remaining then",
+      new = "   if remaining >= 0 or rank < remaining then",
+      unit = {},
+      integration = { "waiting_room" },
+   },
 }
 
 return catalogue

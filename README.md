@@ -79,7 +79,7 @@ argument of that name).
 The Redis ACL user the edge needs, exactly (the integration suite runs under it):
 
 ```
-user edge on >PASSWORD ~edge:* resetchannels &matching:position:* -@all +auth +ping +get +set +del +hset +hgetall +pexpire +multi +exec +subscribe +psubscribe +unsubscribe +punsubscribe +incr +zadd +zremrangebyscore +zcard
+user edge on >PASSWORD ~edge:* resetchannels &matching:position:* -@all +auth +ping +get +set +del +hset +hgetall +pexpire +multi +exec +subscribe +psubscribe +unsubscribe +punsubscribe +incr +zadd +zremrangebyscore +zcard +zrank +zrem
 ```
 
 Keys: `edge:session:<sha256 of the cookie>` (hash, idle TTL), `edge:pending:<sha256>` (hash, identity's challenge or

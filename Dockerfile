@@ -17,6 +17,7 @@ FROM openresty/openresty:1.31.1.1-5-alpine@sha256:646cdd1451ea0d465ee4a5aa42f146
 ARG KINETIX_SERVICE_VERSION
 
 RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates \
     && addgroup -S -g 10001 edge \
     && adduser -S -D -H -u 10001 -G edge edge \
     && mkdir -p /opt/edge/conf /opt/edge/logs /opt/edge/temp \

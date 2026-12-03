@@ -9,6 +9,8 @@ local redis = require("resty.redis")
 local redis_store = require("adapters.redis_store")
 local respond = require("http.respond")
 local sign_in = require("http.sign_in")
+local settings = require("http.settings")
+local turnstile = require("http.turnstile")
 local type EdgeError = require("types.edge_error")
 local type RequestContext = require("types.request_context")
 local type UpstreamReply = require("types.upstream_reply")
@@ -82,6 +84,11 @@ function sign_up.serve(request: RequestContext)
       end
 
       return respond.error("SESSION_STORE_UNAVAILABLE", request.request_id, nil)
+   end
+
+   if not turnstile.enforce(settings.current.environment, "register", "/bff/register", request, json_body.raw()) then
+      redis_store.release(client)
+      return
    end
 
    settle(client, request, identity_client.register(request, email, password))

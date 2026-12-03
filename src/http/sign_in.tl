@@ -14,6 +14,8 @@ local redis = require("resty.redis")
 local redis_store = require("adapters.redis_store")
 local respond = require("http.respond")
 local sessions = require("http.sessions")
+local settings = require("http.settings")
+local turnstile = require("http.turnstile")
 local clock = require("adapters.clock")
 local type AppPolicy = require("types.app_policy")
 local type ChallengeView = require("types.challenge_view")
@@ -238,6 +240,10 @@ local function send_login(client: redis.Client, request: RequestContext, email: 
          ks.retry_after,
          ks.message_key
       )
+      return nil
+   end
+
+   if not turnstile.enforce(settings.current.environment, "login", "/bff/login", request, json_body.raw()) then
       return nil
    end
 
