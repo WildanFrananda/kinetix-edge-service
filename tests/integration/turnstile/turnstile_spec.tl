@@ -55,6 +55,33 @@ describe("X3 Cloudflare Turnstile bot challenge verification", function()
       )
       check.equal(bad_register.status, 403, "invalid token refused on register")
       check.equal(client.text(bad_register, "error"), "BOT_CHALLENGE_FAILED", "failed error code")
+      check.equal(
+         client.text(bad_register, "challengeUrl"),
+         "/api/v1/edge/turnstile/challenge",
+         "403 advertises hosted challenge URL"
+      )
+
+      local challenge_page = client.edge(
+         "GET",
+         "/api/v1/edge/turnstile/challenge",
+         { host = "api.localhost:8443", omit_origin = true }
+      )
+      check.equal(challenge_page.status, 200, "hosted challenge page served when configured")
+      check.equal(
+         client.header(challenge_page, "Content-Type"),
+         "text/html; charset=utf-8",
+         "challenge content type"
+      )
+      check.equal(client.header(challenge_page, "Cache-Control"), "no-store", "challenge no-store")
+      check.equal(client.header(challenge_page, "X-Frame-Options"), "DENY", "challenge x-frame-options")
+      local csp = client.header(challenge_page, "Content-Security-Policy")
+      check.present(string.find(csp, "script-src 'nonce-", 1, true), "challenge nonce csp")
+      check.present(string.find(csp, "https://challenges.cloudflare.com", 1, true), "challenge cloudflare csp")
+      check.present(string.find(csp, "frame-ancestors 'none'", 1, true), "challenge frame-ancestors none")
+      check.present(
+         string.find(challenge_page.body, "sitekey: 'turnstile-test-site-key'", 1, true),
+         "challenge page embeds server site key"
+      )
 
       local outage_checkout = client.edge(
          "POST",
@@ -121,11 +148,10 @@ describe("X3 Cloudflare Turnstile bot challenge verification", function()
          "POST",
          "/bff/login",
          {
-            app = "backoffice",
-            body = client.json({ email = "admin-2fa@example.test", password = scenario.password }),
+            body = client.json({ email = "seller@example.test", password = "correct-password" }),
          }
       )
-      check.equal(bff_missing.status, 403, "missing token refused on BFF login")
+      check.equal(bff_missing.status, 403, "missing token refused on seller-web BFF login")
       check.equal(client.text(bff_missing, "error"), "BOT_CHALLENGE_REQUIRED", "BFF login required code")
 
       local admin_sign_in = client.edge(
@@ -133,11 +159,10 @@ describe("X3 Cloudflare Turnstile bot challenge verification", function()
          "/bff/login",
          {
             app = "backoffice",
-            headers = { ["X-Turnstile-Token"] = "valid-token" },
             body = client.json({ email = "admin-2fa@example.test", password = scenario.password }),
          }
       )
-      check.equal(admin_sign_in.status, 200, "admin login with valid token succeeds")
+      check.equal(admin_sign_in.status, 200, "backoffice login succeeds without Turnstile token")
       local pending = client.cookie_value(admin_sign_in, "__Host-kx_pending")
       local admin_verified = client.edge(
          "POST",

@@ -10,6 +10,7 @@ local record AppPolicy
    enrolment: boolean
    sign_up: boolean
    passkeys: boolean
+   turnstile: boolean
    merchant_socket_roles: {string}
    persistent_cookie: boolean
    idle_seconds: integer

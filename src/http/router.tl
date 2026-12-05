@@ -18,6 +18,7 @@ local respond = require("http.respond")
 local session_endpoint = require("http.session_endpoint")
 local sign_in = require("http.sign_in")
 local sign_up = require("http.sign_up")
+local turnstile_challenge = require("http.turnstile_challenge")
 local turnstile_endpoint = require("http.turnstile_endpoint")
 local waiting_room_endpoint = require("http.waiting_room_endpoint")
 local type AppPolicy = require("types.app_policy")
@@ -239,6 +240,14 @@ router.routes = {
       methods = { "GET" },
       for_app = false,
       handler = waiting_room_endpoint.serve_public,
+   },
+   {
+      path = "/api/v1/edge/turnstile/challenge",
+      prefix = false,
+      name = "/api/v1/edge/turnstile/challenge",
+      methods = { "GET" },
+      for_app = false,
+      handler = turnstile_challenge.serve,
    },
    {
       path = "/bff/ws/v1/matching/merchant",

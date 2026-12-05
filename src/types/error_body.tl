@@ -10,6 +10,7 @@ local record ErrorBody
    totalQueued: integer
    pollAfterSeconds: integer
    waitingRoomUrl: string
+   challengeUrl: string
 end
 
 return ErrorBody
