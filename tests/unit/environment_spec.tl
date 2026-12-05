@@ -147,10 +147,11 @@ describe("environment", function()
       )
    end)
 
-   it("reads optional Turnstile env vars only as a valid pair", function()
+   it("reads optional Turnstile env vars only as a valid triple", function()
       local baseline = read(complete())
       check.absent(baseline.turnstile_verify_url, "turnstile url absent when unset")
       check.absent(baseline.turnstile_secret_key, "turnstile secret absent when unset")
+      check.absent(baseline.turnstile_site_key, "turnstile site key absent when unset")
 
       local half = complete()
       half["TURNSTILE_VERIFY_URL"] = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
@@ -158,21 +159,36 @@ describe("environment", function()
       check.absent(rejected_half, "half-configured turnstile rejected")
       check.equal(
          half_problems[1],
-         "TURNSTILE_VERIFY_URL and TURNSTILE_SECRET_KEY must be set together",
+         "TURNSTILE_VERIFY_URL, TURNSTILE_SECRET_KEY, and TURNSTILE_SITE_KEY must be set together",
          "paired turnstile message"
       )
 
       local bad_url = complete()
       bad_url["TURNSTILE_VERIFY_URL"] = "not-a-url"
       bad_url["TURNSTILE_SECRET_KEY"] = "secret-1"
+      bad_url["TURNSTILE_SITE_KEY"] = "0x4AAAAAAB_site-key"
       local rejected_url = read(bad_url)
       check.absent(rejected_url, "invalid turnstile url rejected")
+
+      local bad_site_key = complete()
+      bad_site_key["TURNSTILE_VERIFY_URL"] = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+      bad_site_key["TURNSTILE_SECRET_KEY"] = "secret-1"
+      bad_site_key["TURNSTILE_SITE_KEY"] = "bad<script>"
+      local rejected_site_key, site_key_problems = read(bad_site_key)
+      check.absent(rejected_site_key, "invalid turnstile site key rejected")
+      check.equal(
+         site_key_problems[1],
+         "TURNSTILE_SITE_KEY must contain only letters, digits, hyphens, and underscores",
+         "site key validation message"
+      )
 
       local valid = complete()
       valid["TURNSTILE_VERIFY_URL"] = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
       valid["TURNSTILE_SECRET_KEY"] = "secret-1"
+      valid["TURNSTILE_SITE_KEY"] = "0x4AAAAAAB_site-key"
       local parsed, problems = read(valid)
-      check.equal(#problems, 0, "valid turnstile pair has no problems")
+      check.equal(#problems, 0, "valid turnstile triple has no problems")
       check.equal(parsed.turnstile_secret_key, "secret-1", "secret read")
+      check.equal(parsed.turnstile_site_key, "0x4AAAAAAB_site-key", "site key read")
    end)
 end)

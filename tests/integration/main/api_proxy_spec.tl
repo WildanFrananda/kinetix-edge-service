@@ -84,6 +84,22 @@ describe("public API proxy, security headers, early checks, and metrics", functi
       check.equal(api_answer.status, 200, "proxied API status")
       check.equal(client.header(api_answer, "X-Content-Type-Options"), "nosniff", "api nosniff")
       check.absent(client.header(api_answer, "X-Powered-By"), "api strips X-Powered-By")
+
+      local challenge_unconfigured = client.edge(
+         "GET",
+         "/api/v1/edge/turnstile/challenge",
+         { host = "api.localhost:8443", omit_origin = true }
+      )
+      check.equal(
+         challenge_unconfigured.status,
+         503,
+         "hosted challenge page returns 503 when Turnstile is unconfigured"
+      )
+      check.equal(
+         client.text(challenge_unconfigured, "error"),
+         "BOT_CHALLENGE_UNAVAILABLE",
+         "unconfigured challenge error code"
+      )
    end)
 
    it("enforces Idempotency-Key, JSON validity, Content-Type, and route body caps before upstream", function()

@@ -35,6 +35,7 @@ function turnstile.is_configured(environment: Environment): boolean
    return environment ~= nil
       and environment.turnstile_verify_url ~= nil
       and environment.turnstile_secret_key ~= nil
+      and environment.turnstile_site_key ~= nil
 end
 
 function turnstile.default_state(configured: boolean): TurnstileState
@@ -184,6 +185,10 @@ function turnstile.enforce(
    request: RequestContext,
    raw_body: string
 ): boolean
+   if request ~= nil and request.app ~= nil and not request.app.turnstile then
+      return true
+   end
+
    local result = turnstile.evaluate(
       environment,
       route_key,
@@ -197,7 +202,11 @@ function turnstile.enforce(
          "turnstile_refused",
          { route = route_label, reason = result.reason, request_id = request.request_id }
       )
-      respond.error(result.error_code, request.request_id, nil)
+      if result.error_code == "BOT_CHALLENGE_REQUIRED" or result.error_code == "BOT_CHALLENGE_FAILED" then
+         respond.bot_challenge(result.error_code, request.request_id, "/api/v1/edge/turnstile/challenge")
+      else
+         respond.error(result.error_code, request.request_id, nil)
+      end
       return false
    end
 

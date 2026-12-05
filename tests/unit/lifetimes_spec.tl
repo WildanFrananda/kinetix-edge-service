@@ -11,6 +11,7 @@ local APP: AppPolicy = {
    origin = "https://backoffice.localhost:8443",
    roles = { "admin" },
    enrolment = true,
+   turnstile = false,
    persistent_cookie = false,
    idle_seconds = 900,
    absolute_seconds = 28800,

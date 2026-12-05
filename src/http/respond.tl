@@ -96,6 +96,26 @@ function respond.error(code: string, request_id: string, set_cookies: {string})
    respond.edge_error(errors.catalogue[code], request_id, set_cookies, nil)
 end
 
+function respond.bot_challenge(code: string, request_id: string, challenge_url: string)
+   local failure = errors.catalogue[code]
+   local body: ErrorBody = {
+      error = failure.code,
+      message = failure.message,
+      requestId = request_id,
+      challengeUrl = challenge_url,
+   }
+   respond.json(failure.status, body, nil)
+end
+
+function respond.html(status: integer, body: string, csp: string)
+   ngx.status = status
+   ngx.header["Content-Type"] = "text/html; charset=utf-8"
+   if csp ~= nil then
+      ngx.header["Content-Security-Policy"] = csp
+   end
+   ngx.print(body)
+end
+
 function respond.method_not_allowed(allowed: string, request_id: string)
    ngx.header["Allow"] = allowed
    respond.error("METHOD_NOT_ALLOWED", request_id, nil)

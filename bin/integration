@@ -105,8 +105,9 @@ start_edge() {
   if [ "$name" = turnstile ]; then
     export TURNSTILE_VERIFY_URL=http://127.0.0.1:18004/turnstile/v0/siteverify
     export TURNSTILE_SECRET_KEY=turnstile-test-secret
+    export TURNSTILE_SITE_KEY=turnstile-test-site-key
   else
-    unset TURNSTILE_VERIFY_URL TURNSTILE_SECRET_KEY || true
+    unset TURNSTILE_VERIFY_URL TURNSTILE_SECRET_KEY TURNSTILE_SITE_KEY || true
   fi
   openresty -p "$edge/" -c conf/nginx.conf 2>>"$logs/edge.log" &
   edge_pid=$!
@@ -172,7 +173,8 @@ check_startup() {
   refuses_to_start "EDGE_REDIS_PORT must be a TCP port" EDGE_REDIS_PORT=redis
   refuses_to_start "EDGE_API_UPSTREAM must be http://host" EDGE_API_UPSTREAM=https://127.0.0.1:18002
   refuses_to_start "IDENTITY_CANARY_HTTP_URL must be http" IDENTITY_CANARY_HTTP_URL=http://127.0.0.1:18003/path
-  refuses_to_start "TURNSTILE_VERIFY_URL and TURNSTILE_SECRET_KEY" TURNSTILE_VERIFY_URL=http://127.0.0.1:18004/turnstile/v0/siteverify
+  refuses_to_start "TURNSTILE_VERIFY_URL, TURNSTILE_SECRET_KEY, and TURNSTILE_SITE_KEY" TURNSTILE_VERIFY_URL=http://127.0.0.1:18004/turnstile/v0/siteverify
+  refuses_to_start "TURNSTILE_SITE_KEY must contain only letters" TURNSTILE_VERIFY_URL=http://127.0.0.1:18004/turnstile/v0/siteverify TURNSTILE_SECRET_KEY=s TURNSTILE_SITE_KEY="bad<key>"
 }
 
 check_logs() {
@@ -201,7 +203,7 @@ edge_environment
 run_scenario main
 run_scenario short
 run_scenario turnstile
-unset TURNSTILE_VERIFY_URL TURNSTILE_SECRET_KEY || true
+unset TURNSTILE_VERIFY_URL TURNSTILE_SECRET_KEY TURNSTILE_SITE_KEY || true
 
 real_port="$EDGE_REDIS_PORT"
 export EDGE_REDIS_PORT=1
