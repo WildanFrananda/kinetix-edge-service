@@ -303,6 +303,22 @@ api_routes.rules = {
       kill_switch = "topup",
    },
    {
+      name = "/api/v1/payment/wallet/customer/topup/{referenceNumber}/cancel",
+      prefix = "/api/v1/payment/wallet/customer/topup",
+      exact = false,
+      suffix = "/cancel",
+      methods = { "POST" },
+      target = "api",
+      max_body_bytes = 16384,
+      require_json = true,
+      require_idempotency = false,
+      strip_client_header = true,
+      require_auth = true,
+      allowed_roles = BUYER_ROLES,
+      rate_limit_group = "topup",
+      kill_switch = "topup",
+   },
+   {
       name = "/api/v1/payment/wallet/customer/{path}",
       prefix = "/api/v1/payment/wallet/customer",
       exact = false,
@@ -380,6 +396,24 @@ api_routes.rules = {
 local function matches_rule(rule: ApiRouteRule, uri: string): boolean
    if rule.exact then
       return uri == rule.prefix
+   end
+
+   if rule.suffix ~= nil then
+      local prefix_with_slash = rule.prefix .. "/"
+      if string.sub(uri, 1, #prefix_with_slash) ~= prefix_with_slash then
+         return false
+      end
+
+      if #uri <= #prefix_with_slash + #rule.suffix then
+         return false
+      end
+
+      if string.sub(uri, #uri - #rule.suffix + 1) ~= rule.suffix then
+         return false
+      end
+
+      local segment = string.sub(uri, #prefix_with_slash + 1, #uri - #rule.suffix)
+      return #segment > 0 and string.find(segment, "/", 1, true) == nil
    end
 
    return uri == rule.prefix or string.sub(uri, 1, #rule.prefix + 1) == rule.prefix .. "/"
