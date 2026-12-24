@@ -2,6 +2,7 @@ local record ApiRouteRule
    name: string
    prefix: string
    exact: boolean
+   suffix: string
    methods: {string}
    target: string
    max_body_bytes: integer

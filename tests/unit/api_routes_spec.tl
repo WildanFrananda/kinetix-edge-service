@@ -17,6 +17,34 @@ describe("api_routes", function()
       check.present(topup, "topup matched")
       check.truthy(topup.require_idempotency, "topup requires idempotency")
 
+      local topup_cancel = api_routes.match("/api/v1/payment/wallet/customer/topup/TOPUP-123/cancel")
+      check.present(topup_cancel, "topup cancel matched")
+      check.equal(
+         topup_cancel.name,
+         "/api/v1/payment/wallet/customer/topup/{referenceNumber}/cancel",
+         "topup cancel template"
+      )
+      check.equal(topup_cancel.methods[1], "POST", "topup cancel allows POST")
+      check.falsy(topup_cancel.require_idempotency, "topup cancel does not require idempotency")
+      check.equal(topup_cancel.rate_limit_group, "topup", "topup cancel uses topup rate limit")
+
+      local topup_policy = api_routes.match("/api/v1/payment/wallet/customer/topup/policy")
+      check.present(topup_policy, "topup policy matched")
+      check.equal(
+         topup_policy.name,
+         "/api/v1/payment/wallet/customer/{path}",
+         "topup policy falls under GET customer route"
+      )
+      check.equal(topup_policy.methods[1], "GET", "topup policy allows GET")
+
+      local topup_nested_cancel = api_routes.match("/api/v1/payment/wallet/customer/topup/a/b/cancel")
+      check.present(topup_nested_cancel, "nested cancel falls back to GET-only customer route")
+      check.equal(
+         topup_nested_cancel.name,
+         "/api/v1/payment/wallet/customer/{path}",
+         "nested cancel does not match single-segment cancel route"
+      )
+
       local webhook = api_routes.match("/api/v1/payment/gateway/midtrans/notifications")
       check.present(webhook, "midtrans webhook matched")
       check.falsy(webhook.require_idempotency, "webhook does not require idempotency")
