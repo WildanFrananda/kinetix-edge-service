@@ -190,6 +190,20 @@ function event_protocol.subscription_channel(order_number: string): string
    return CHANNEL_PREFIX .. order_number
 end
 
+function event_protocol.is_coalescable_event(raw: string): boolean
+   if raw == nil or raw == "" then
+      return false
+   end
+
+   local decoded = cjson.decode(raw)
+   if not (decoded is cjson.Document) then
+      return false
+   end
+
+   local event = decoded["event"]
+   return event is string and event == "courier.location.updated"
+end
+
 function event_protocol.ws_url(base_url: string, path: string): string
    local replaced = base_url
    if string.sub(base_url, 1, 8) == "https://" then

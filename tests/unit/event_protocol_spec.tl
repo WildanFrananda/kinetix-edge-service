@@ -78,4 +78,19 @@ describe("event_protocol", function()
       check.falsy(event_protocol.can_send_upstream("admin", "courier.duty.set"), "admin courier duty refused")
       check.falsy(event_protocol.can_send_upstream("courier", "unknown.command"), "unknown command refused")
    end)
+
+   it("coalesces only courier.location.updated frames and forwards lifecycle updates immediately", function()
+      check.truthy(
+         event_protocol.is_coalescable_event('{"event":"courier.location.updated","orderId":"ORD-1","data":{}}'),
+         "position updates coalesce"
+      )
+      check.falsy(
+         event_protocol.is_coalescable_event(
+            '{"event":"order.status.updated","orderId":"ORD-1","data":{"status":"picked_up"}}'
+         ),
+         "order status updates must never be overwritten"
+      )
+      check.falsy(event_protocol.is_coalescable_event("{broken"), "malformed payload is not coalesced")
+      check.falsy(event_protocol.is_coalescable_event(""), "empty payload is not coalesced")
+   end)
 end)

@@ -84,6 +84,13 @@ describe("api_routes", function()
       check.truthy(courier_apps.require_auth, "courier apps require auth")
       check.equal(courier_apps.allowed_roles[1], "admin", "courier apps require admin")
 
+      local order_quote = api_routes.match("/api/v1/orders/quote")
+      check.present(order_quote, "order quote matched")
+      check.truthy(order_quote.require_auth, "order quote requires auth")
+      check.falsy(order_quote.require_idempotency, "order quote is read-only and does not require idempotency")
+      check.equal(order_quote.kill_switch, "checkout", "order quote shares checkout kill switch")
+      check.equal(order_quote.allowed_roles[1], "customer", "order quote is buyer-only")
+
       local midtrans = api_routes.match("/api/v1/payment/gateway/midtrans/notifications")
       check.present(midtrans, "webhook matched")
       check.present(midtrans.allowed_cidrs, "webhook configures Midtrans CIDRs")
