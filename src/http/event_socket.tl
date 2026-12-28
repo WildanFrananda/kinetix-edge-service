@@ -213,8 +213,12 @@ local function sync_subscriber(hub: Hub): boolean
             local msg_channel = reply[2]
             local msg_payload = reply[3]
             if reply[1] == "message" and msg_channel is string and msg_payload is string then
-               hub.latest_by_channel[msg_channel] = msg_payload
-               schedule_flush(hub)
+               if event_protocol.is_coalescable_event(msg_payload) then
+                  hub.latest_by_channel[msg_channel] = msg_payload
+                  schedule_flush(hub)
+               else
+                  safe_send_text(hub, msg_payload)
+               end
             end
          elseif read_err ~= "timeout" then
             if not hub.closed and hub.subscriber == sub then
