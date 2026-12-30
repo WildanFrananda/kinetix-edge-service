@@ -93,4 +93,28 @@ describe("event_protocol", function()
       check.falsy(event_protocol.is_coalescable_event("{broken"), "malformed payload is not coalesced")
       check.falsy(event_protocol.is_coalescable_event(""), "empty payload is not coalesced")
    end)
+
+   it("parses upstream WebSocket upgrade status lines and maps refusal codes", function()
+      check.equal(
+         event_protocol.upstream_upgrade_status("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket"),
+         101,
+         "101 switching protocols"
+      )
+      check.equal(
+         event_protocol.upstream_upgrade_status("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json"),
+         403,
+         "403 forbidden"
+      )
+      check.equal(event_protocol.upstream_upgrade_status("HTTP/1.1 401 Unauthorized\r\n"), 401, "401 unauthorized")
+      check.equal(event_protocol.upstream_upgrade_status("HTTP/1.1 503 Service Unavailable"), 503, "503 unavailable")
+      check.absent(event_protocol.upstream_upgrade_status(""), "empty header")
+      check.absent(event_protocol.upstream_upgrade_status(nil), "nil header")
+      check.absent(event_protocol.upstream_upgrade_status("not http"), "malformed status line")
+
+      check.equal(event_protocol.upstream_refusal_code(401), "SESSION_ENDED", "401 maps to SESSION_ENDED")
+      check.equal(event_protocol.upstream_refusal_code(403), "FORBIDDEN", "403 maps to FORBIDDEN")
+      check.equal(event_protocol.upstream_refusal_code(429), "TOO_MANY_REQUESTS", "429 maps to TOO_MANY_REQUESTS")
+      check.equal(event_protocol.upstream_refusal_code(503), "API_UNAVAILABLE", "503 maps to API_UNAVAILABLE")
+      check.equal(event_protocol.upstream_refusal_code(nil), "API_UNAVAILABLE", "nil maps to API_UNAVAILABLE")
+   end)
 end)

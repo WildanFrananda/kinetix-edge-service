@@ -10,6 +10,12 @@ local JSON: {string: string} = { ["Content-Type"] = "application/json" }
 
 function fake.reset()
    client.call(scenario.identity_url, "POST", "/__fake/reset", JSON, "{}")
+   client.call(scenario.api_url, "POST", "/__fake/reset", JSON, "{}")
+end
+
+function fake.set_event_socket_status(status: integer, error_reason: string)
+   local body = cjson.encode({ status = status, error = error_reason or "" })
+   client.call(scenario.api_url, "POST", "/__fake/event-socket", JSON, body)
 end
 
 function fake.configure(settings: fake.Settings)

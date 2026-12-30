@@ -7,6 +7,9 @@ end
 local SOCKET_PREFIX = "/ws/v1/matching/merchant"
 local EVENTS_SOCKET_PATH = "/ws/v1/matching/events"
 
+local event_socket_status: integer = 101
+local event_socket_error: string = ""
+
 local function flat_headers(): {string: string}
    local headers = ngx.req.get_headers(100, false)
    local flat: {string: string} = {}
@@ -55,6 +58,13 @@ local function socket()
 end
 
 local function event_socket()
+   if event_socket_status ~= 101 then
+      ngx.status = event_socket_status
+      ngx.header["Content-Type"] = "application/json"
+      ngx.print(cjson.encode({ error = event_socket_error, traceId = ngx.var.http_x_request_id or "-" }))
+      return
+   end
+
    local headers = flat_headers()
    local connection, failure = websocket_server:new({ timeout = 5000, max_payload_len = 65535 })
    if connection == nil then
@@ -148,6 +158,32 @@ local FIXTURE_ORDERS: {string: boolean} = {
 
 function api.serve()
    local uri = ngx.var.uri
+   if uri == "/__fake/reset" then
+      event_socket_status = 101
+      event_socket_error = ""
+      ngx.status = 204
+      return
+   end
+
+   if uri == "/__fake/event-socket" then
+      ngx.req.read_body()
+      local decoded = cjson.decode(ngx.req.get_body_data() or "")
+      if decoded is cjson.Document then
+         local next_status = decoded["status"]
+         if next_status is number then
+            event_socket_status = math.floor(next_status)
+         end
+
+         local next_error = decoded["error"]
+         if next_error is string then
+            event_socket_error = next_error
+         end
+      end
+
+      ngx.status = 204
+      return
+   end
+
    if uri == "/api/v1/fake/close" then
       return ngx.exit(444)
    end
