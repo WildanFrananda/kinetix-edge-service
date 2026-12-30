@@ -215,6 +215,40 @@ function event_protocol.ws_url(base_url: string, path: string): string
    return (string.gsub(replaced, "/$", "")) .. path
 end
 
+function event_protocol.upstream_upgrade_status(header: string): integer
+   if header == nil or header == "" then
+      return nil
+   end
+
+   local code = string.match(header, "^%s*HTTP/1%.[01]%s+(%d%d%d)")
+   if code == nil then
+      return nil
+   end
+
+   local status = tonumber(code)
+   if status == nil then
+      return nil
+   end
+
+   return math.floor(status)
+end
+
+function event_protocol.upstream_refusal_code(status: integer): string
+   if status == 401 then
+      return "SESSION_ENDED"
+   end
+
+   if status == 403 then
+      return "FORBIDDEN"
+   end
+
+   if status == 429 then
+      return "TOO_MANY_REQUESTS"
+   end
+
+   return "API_UNAVAILABLE"
+end
+
 function event_protocol.parse_frame(raw: string): event_protocol.ParsedFrame
    local decoded = cjson.decode(raw)
    if not (decoded is cjson.Document) then

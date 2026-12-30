@@ -82,6 +82,45 @@ describe("the unified camelCase JSON event WebSocket", function()
       opened.connection:close()
    end)
 
+   it("propagates matching 403, 401, and 503 upgrade refusals instead of upgrading or masking as 503", function()
+      local token = bearer_login("courier@example.test")
+
+      fake.set_event_socket_status(403, "pending_approval")
+      local pending = socket.upgrade(
+         "/ws/v1/events",
+         { forwarded_for = "203.0.113.71", headers = { ["Authorization"] = "Bearer " .. token } },
+         nil
+      )
+      check.equal(pending.status, 403, "pending courier refusal propagated as 403")
+      check.equal(client.text(pending, "error"), "FORBIDDEN", "403 error code")
+
+      fake.set_event_socket_status(401, "invalid_token")
+      local unauthorized = socket.upgrade(
+         "/ws/v1/events",
+         { forwarded_for = "203.0.113.72", headers = { ["Authorization"] = "Bearer " .. token } },
+         nil
+      )
+      check.equal(unauthorized.status, 401, "upstream 401 propagated as 401")
+      check.equal(client.text(unauthorized, "error"), "SESSION_ENDED", "401 error code")
+
+      fake.set_event_socket_status(503, "identity_unavailable")
+      local unavailable = socket.upgrade(
+         "/ws/v1/events",
+         { forwarded_for = "203.0.113.73", headers = { ["Authorization"] = "Bearer " .. token } },
+         nil
+      )
+      check.equal(unavailable.status, 503, "upstream 503 propagated as 503")
+      check.equal(client.text(unavailable, "error"), "API_UNAVAILABLE", "503 error code")
+
+      fake.set_event_socket_status(101, "")
+      local recovered = socket.open(
+         "/ws/v1/events",
+         { headers = { ["Authorization"] = "Bearer " .. token, ["X-Forwarded-For"] = "203.0.113.74" } }
+      )
+      check.equal(recovered.status, 101, "refused handshakes released X7 socket cap cleanly")
+      recovered.connection:close()
+   end)
+
    it("enforces order ownership for buyers and coalesces rapid Redis position broadcasts", function()
       local token = bearer_login("customer@example.test")
       local opened = socket.open(

@@ -343,15 +343,15 @@ local function handle_unsubscribe(hub: Hub, request_id: string, data: cjson.Obje
    safe_send_text(hub, event_protocol.ack_json(request_id, payload, new_event_id(), now_iso()))
 end
 
-local function open_matching_upstream(caller: Caller): websocket_client.Connection
+local function open_matching_upstream(caller: Caller): websocket_client.Connection, string
    if caller.role ~= "courier" and caller.role ~= "seller" and caller.role ~= "admin" then
-      return nil
+      return nil, nil
    end
 
    local upstream, err = websocket_client:new({ timeout = CLIENT_TIMEOUT_MS })
    if upstream == nil then
       logger.warn("event_socket_upstream_init_failed", { cause = err or "", request_id = caller.request_id })
-      return nil
+      return nil, "API_UNAVAILABLE"
    end
 
    local http_url = settings.current.environment.api_upstream .. UPSTREAM_MATCHING_PATH
@@ -365,13 +365,24 @@ local function open_matching_upstream(caller: Caller): websocket_client.Connecti
       "X-Edge-Role: " .. caller.role,
    }
 
-   local connected, failure = upstream:connect(resolved_url, { host = host, headers = headers })
+   local connected, failure, response_header = upstream:connect(resolved_url, { host = host, headers = headers })
    if connected == nil then
       logger.warn("event_socket_upstream_failed", { cause = failure or "", request_id = caller.request_id })
-      return nil
+      return nil, "API_UNAVAILABLE"
    end
 
-   return upstream
+   local upgrade_status = event_protocol.upstream_upgrade_status(response_header)
+   if upgrade_status ~= 101 then
+      upstream:close()
+      local error_code = event_protocol.upstream_refusal_code(upgrade_status)
+      logger.warn(
+         "event_socket_upstream_refused",
+         { status = upgrade_status or 0, error_code = error_code, request_id = caller.request_id }
+      )
+      return nil, error_code
+   end
+
+   return upstream, nil
 end
 
 local function close_hub(hub: Hub, upstream_thread: ngx.Thread)
@@ -533,11 +544,15 @@ local function run_session(caller: Caller)
 
    metrics.decision("socket_cap", "allowed")
 
-   local upstream = open_matching_upstream(caller)
-   if caller.role == "courier" and upstream == nil then
+   local upstream, upstream_error = open_matching_upstream(caller)
+   local hard_refusal = upstream_error == "SESSION_ENDED"
+      or upstream_error == "FORBIDDEN"
+      or upstream_error == "TOO_MANY_REQUESTS"
+   if upstream == nil and (caller.role == "courier" or hard_refusal) then
       socket_caps.release(environment, caller.principal_id, conn_id)
-      metrics.socket_upgrade(caller.app_label, "unavailable")
-      return respond.error("API_UNAVAILABLE", caller.request_id, nil)
+      local outcome = upstream_error == "API_UNAVAILABLE" and "unavailable" or "refused"
+      metrics.socket_upgrade(caller.app_label, outcome)
+      return respond.error(upstream_error or "API_UNAVAILABLE", caller.request_id, nil)
    end
 
    local server, failure = websocket_server:new({ timeout = CLIENT_TIMEOUT_MS, max_payload_len = MAX_PAYLOAD_LEN })
