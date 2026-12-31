@@ -178,6 +178,14 @@ function turnstile.evaluate(
    )
 end
 
+function turnstile.challenge_url_for(request: RequestContext): string
+   if request ~= nil and request.app ~= nil then
+      return "/bff/turnstile/challenge"
+   end
+
+   return "/api/v1/edge/turnstile/challenge"
+end
+
 function turnstile.enforce(
    environment: Environment,
    route_key: string,
@@ -203,7 +211,7 @@ function turnstile.enforce(
          { route = route_label, reason = result.reason, request_id = request.request_id }
       )
       if result.error_code == "BOT_CHALLENGE_REQUIRED" or result.error_code == "BOT_CHALLENGE_FAILED" then
-         respond.bot_challenge(result.error_code, request.request_id, "/api/v1/edge/turnstile/challenge")
+         respond.bot_challenge(result.error_code, request.request_id, turnstile.challenge_url_for(request))
       else
          respond.error(result.error_code, request.request_id, nil)
       end

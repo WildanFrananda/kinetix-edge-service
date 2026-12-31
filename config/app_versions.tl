@@ -15,6 +15,11 @@ app_versions.rules = {
       minimum_version = "1.0.0",
       store_url = "https://play.google.com/store/apps/details?id=com.kinetix.buyer",
    },
+   ["seller-app"] = {
+      client = "seller-app",
+      minimum_version = "1.0.0",
+      store_url = "https://play.google.com/store/apps/details?id=com.kinetix.seller",
+   },
 }
 
 function app_versions.find(client: string): AppVersionRule

@@ -45,6 +45,10 @@ local function offers_backoffice(app: AppPolicy): boolean
    return app.name == "backoffice"
 end
 
+local function offers_turnstile(app: AppPolicy): boolean
+   return app.turnstile
+end
+
 router.routes = {
    {
       path = "/health",
@@ -69,6 +73,14 @@ router.routes = {
       methods = { "GET" },
       for_app = true,
       handler = session_endpoint.serve,
+   },
+   {
+      path = "/bff/session/refresh",
+      prefix = false,
+      name = "/bff/session/refresh",
+      methods = { "POST" },
+      for_app = true,
+      handler = session_endpoint.refresh,
    },
    {
       path = "/bff/login",
@@ -240,6 +252,15 @@ router.routes = {
       methods = { "GET" },
       for_app = false,
       handler = waiting_room_endpoint.serve_public,
+   },
+   {
+      path = "/bff/turnstile/challenge",
+      prefix = false,
+      name = "/bff/turnstile/challenge",
+      methods = { "GET" },
+      for_app = true,
+      offered = offers_turnstile,
+      handler = turnstile_challenge.serve_bff,
    },
    {
       path = "/api/v1/edge/turnstile/challenge",

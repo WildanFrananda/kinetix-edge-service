@@ -36,6 +36,10 @@ rate_limits.groups = {
       { name = "ws_command_ip", max_requests = 120, window_ms = 60000, key_scope = "ip" },
       { name = "ws_command_principal", max_requests = 60, window_ms = 60000, key_scope = "principal" },
    },
+   ["session_refresh"] = {
+      { name = "session_refresh_ip", max_requests = 20, window_ms = 60000, key_scope = "ip" },
+      { name = "session_refresh_principal", max_requests = 10, window_ms = 60000, key_scope = "principal" },
+   },
 }
 
 function rate_limits.for_group(group: string): {RateLimitRule}

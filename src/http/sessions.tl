@@ -367,7 +367,13 @@ function sessions.log_out_quietly(request: RequestContext, grant: TokenGrant, st
    end
 end
 
-local function renew(client: redis.Client, request: RequestContext, found: SessionLookup): RefreshResult
+local function renew(
+   client: redis.Client,
+   request: RequestContext,
+   found: SessionLookup,
+   force: boolean,
+   previous_refresh_token: string
+): RefreshResult
    local fields = redis_store.read_hash(client, found.key)
    if fields == nil then
       metrics.dependency_failed("redis")
@@ -379,7 +385,11 @@ local function renew(client: redis.Client, request: RequestContext, found: Sessi
       return { outcome = "refused" }
    end
 
-   if not lifetimes.needs_refresh(current, clock.now_ms(), timing.refresh_before_ms) then
+   if force then
+      if previous_refresh_token ~= nil and current.refresh_token ~= previous_refresh_token then
+         return { outcome = "renewed", session = current }
+      end
+   elseif not lifetimes.needs_refresh(current, clock.now_ms(), timing.refresh_before_ms) then
       return { outcome = "renewed", session = current }
    end
 
@@ -455,7 +465,13 @@ local function renew(client: redis.Client, request: RequestContext, found: Sessi
    return { outcome = "renewed", session = current }
 end
 
-local function wait_for(client: redis.Client, found: SessionLookup, lock_key: string): RefreshResult
+local function wait_for(
+   client: redis.Client,
+   found: SessionLookup,
+   lock_key: string,
+   force: boolean,
+   previous_refresh_token: string
+): RefreshResult
    local deadline = clock.now_ms() + timing.refresh_wait_ms
    while clock.now_ms() < deadline do
       ngx.sleep(timing.refresh_poll_seconds)
@@ -478,7 +494,11 @@ local function wait_for(client: redis.Client, found: SessionLookup, lock_key: st
             return { outcome = "refused" }
          end
 
-         if lifetimes.needs_refresh(current, clock.now_ms(), timing.refresh_before_ms) then
+         if force then
+            if previous_refresh_token ~= nil and current.refresh_token == previous_refresh_token then
+               return { outcome = "unavailable" }
+            end
+         elseif lifetimes.needs_refresh(current, clock.now_ms(), timing.refresh_before_ms) then
             return { outcome = "unavailable" }
          end
 
@@ -489,13 +509,19 @@ local function wait_for(client: redis.Client, found: SessionLookup, lock_key: st
    return { outcome = "unavailable" }
 end
 
-function sessions.refresh(client: redis.Client, request: RequestContext, found: SessionLookup): RefreshResult
+local function refresh_with(
+   client: redis.Client,
+   request: RequestContext,
+   found: SessionLookup,
+   force: boolean
+): RefreshResult
    local lock_key = REFRESH_PREFIX .. string.sub(found.key, #SESSION_PREFIX + 1)
    local owner = secure_random.hex(16)
    if owner == nil then
       return { outcome = "unavailable" }
    end
 
+   local previous_refresh_token = found.session ~= nil and found.session.refresh_token or nil
    local claimed, failure = redis_store.claim(client, lock_key, owner, timing.refresh_lock_ms)
    if failure ~= nil then
       metrics.dependency_failed("redis")
@@ -503,13 +529,21 @@ function sessions.refresh(client: redis.Client, request: RequestContext, found: 
    end
 
    if not claimed then
-      return wait_for(client, found, lock_key)
+      return wait_for(client, found, lock_key, force, previous_refresh_token)
    end
 
-   local result = renew(client, request, found)
+   local result = renew(client, request, found, force, previous_refresh_token)
    release_lock(client, lock_key, owner)
 
    return result
+end
+
+function sessions.refresh(client: redis.Client, request: RequestContext, found: SessionLookup): RefreshResult
+   return refresh_with(client, request, found, false)
+end
+
+function sessions.force_refresh(client: redis.Client, request: RequestContext, found: SessionLookup): RefreshResult
+   return refresh_with(client, request, found, true)
 end
 
 function sessions.needs_refresh(session: Session): boolean

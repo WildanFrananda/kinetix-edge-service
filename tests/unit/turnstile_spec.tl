@@ -105,4 +105,44 @@ describe("turnstile", function()
       check.truthy(passed.ok, "valid token passes")
       check.equal(passed.reason, "passed", "passed reason")
    end)
+
+   it("returns BFF challenge URL for browser app requests and API challenge URL for direct API calls", function()
+      check.equal(
+         turnstile.challenge_url_for({
+            method = "POST",
+            headers = {},
+            request_id = "req-1",
+            client_address = "127.0.0.1",
+            app = nil,
+         }),
+         "/api/v1/edge/turnstile/challenge",
+         "direct API uses api challenge path"
+      )
+      check.equal(
+         turnstile.challenge_url_for({
+            method = "POST",
+            headers = {},
+            request_id = "req-2",
+            client_address = "127.0.0.1",
+            app = {
+               name = "seller-web",
+               client = "seller-web",
+               host = "seller.localhost:8443",
+               hostname = "seller.localhost",
+               origin = "https://seller.localhost:8443",
+               roles = { "seller", "customer" },
+               enrolment = false,
+               sign_up = true,
+               passkeys = false,
+               turnstile = true,
+               merchant_socket_roles = { "seller" },
+               persistent_cookie = true,
+               idle_seconds = 604800,
+               absolute_seconds = 2592000,
+            },
+         }),
+         "/bff/turnstile/challenge",
+         "BFF app uses same-origin bff challenge path"
+      )
+   end)
 end)

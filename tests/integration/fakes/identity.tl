@@ -13,6 +13,7 @@ local CHALLENGE_ATTEMPTS = 5
 local CLIENTS: {string: boolean} = {
    ["backoffice"] = true,
    ["seller-web"] = true,
+   ["seller-app"] = true,
    ["courier-app"] = true,
    ["buyer-app"] = true,
 }
