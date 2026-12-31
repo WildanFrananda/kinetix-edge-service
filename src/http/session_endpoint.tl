@@ -83,7 +83,7 @@ end
 function session_endpoint.refresh(request: RequestContext)
    local client = sessions.open()
    if client == nil then
-      return respond.error("SESSION_STORE_UNAVAILABLE", request.request_id, nil)
+      return refresh_refused(request, "SESSION_STORE_UNAVAILABLE")
    end
 
    local value = sign_in.session_cookie(request)
