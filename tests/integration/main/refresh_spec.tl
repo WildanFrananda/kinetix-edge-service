@@ -125,4 +125,71 @@ describe("refresh", function()
       check.equal(fake.count("logout"), 1, "logged out at identity")
       check.truthy(fake.revoked(fake.issued("refresh")), "the family ended")
    end)
+
+   it("forces immediate role promotion through POST /bff/session/refresh with single-flight and rate limits", function()
+      fake.configure({
+         access_expires_in = 900,
+         roles = { ["customer@example.test"] = "customer" },
+      })
+      local value = flows.session_cookie("seller-web", "customer@example.test")
+
+      local before = client.edge("GET", "/bff/session", { cookie = flows.session(value) })
+      check.equal(before.status, 200, "initial session readable")
+      check.equal(client.text(before, "role"), "customer", "starts as customer")
+
+      local forged = client.edge(
+         "POST",
+         "/bff/session/refresh",
+         { cookie = flows.session(value), origin = "https://evil.example.test" }
+      )
+      check.equal(forged.status, 403, "foreign origin refused on session refresh")
+      check.equal(client.text(forged, "error"), "CSRF_REFUSED", "CSRF code")
+
+      local unauth = client.edge("POST", "/bff/session/refresh", {})
+      check.equal(unauth.status, 401, "missing cookie refused")
+      check.equal(client.text(unauth, "error"), "SESSION_REQUIRED", "session required code")
+
+      fake.configure({ roles = { ["customer@example.test"] = "seller" } })
+      local refreshed = client.edge("POST", "/bff/session/refresh", { cookie = flows.session(value) })
+      check.equal(refreshed.status, 200, "explicit refresh succeeds before expiry window")
+      check.equal(client.flag(refreshed, "authenticated"), true, "authenticated view")
+      check.equal(client.text(refreshed, "role"), "seller", "promoted role returned immediately")
+      check.equal(fake.count("refresh"), 1, "one refresh issued")
+
+      local after = client.edge("GET", "/bff/session", { cookie = flows.session(value) })
+      check.equal(client.text(after, "role"), "seller", "Redis session role updated")
+
+      fake.configure({ refresh_delay_ms = 250 })
+      local threads: {ngx.Thread} = {}
+      for _ = 1, 4 do
+         table.insert(threads, ngx.thread.spawn(function(): string
+            local res = client.edge("POST", "/bff/session/refresh", { cookie = flows.session(value) })
+            return string.format("%d", res.status)
+         end))
+      end
+
+      for index, thread in ipairs(threads) do
+         local _, code = ngx.thread.wait(thread)
+         check.equal(code, "200", "concurrent explicit refresh " .. string.format("%d", index))
+      end
+
+      check.equal(fake.count("refresh"), 2, "concurrent explicit refreshes coalesce into one identity call")
+      check.equal(fake.count("reuse"), 0, "no refresh token reuse")
+
+      fake.configure({ refresh_delay_ms = 0 })
+      local limited_status = 0
+      local limited_code = ""
+      for _ = 1, 10 do
+         local res = client.edge("POST", "/bff/session/refresh", { cookie = flows.session(value) })
+         if res.status == 429 then
+            limited_status = res.status
+            limited_code = client.text(res, "error")
+            check.present(client.header(res, "Retry-After"), "rate limit includes Retry-After")
+            break
+         end
+      end
+
+      check.equal(limited_status, 429, "principal rate limit triggers at 10 per minute")
+      check.equal(limited_code, "TOO_MANY_REQUESTS", "rate limit error code")
+   end)
 end)

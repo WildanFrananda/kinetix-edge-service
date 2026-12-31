@@ -153,6 +153,34 @@ describe("X3 Cloudflare Turnstile bot challenge verification", function()
       )
       check.equal(bff_missing.status, 403, "missing token refused on seller-web BFF login")
       check.equal(client.text(bff_missing, "error"), "BOT_CHALLENGE_REQUIRED", "BFF login required code")
+      check.equal(
+         client.text(bff_missing, "challengeUrl"),
+         "/bff/turnstile/challenge",
+         "BFF login advertises same-origin BFF challenge URL"
+      )
+
+      local bff_challenge = client.edge("GET", "/bff/turnstile/challenge", { app = "seller-web" })
+      check.equal(bff_challenge.status, 200, "seller-web serves same-origin BFF challenge iframe")
+      check.equal(
+         client.header(bff_challenge, "Content-Type"),
+         "text/html; charset=utf-8",
+         "BFF challenge content type"
+      )
+      check.equal(client.header(bff_challenge, "Cache-Control"), "no-store", "BFF challenge no-store")
+      check.equal(client.header(bff_challenge, "X-Frame-Options"), "SAMEORIGIN", "BFF challenge allows same-origin")
+      local bff_csp = client.header(bff_challenge, "Content-Security-Policy")
+      check.present(string.find(bff_csp, "frame-ancestors 'self'", 1, true), "BFF challenge frame-ancestors self")
+      check.present(
+         string.find(bff_challenge.body, 'var targetOrigin = "https://seller.localhost:8443";', 1, true),
+         "BFF challenge pins postMessage origin"
+      )
+      check.present(
+         string.find(bff_challenge.body, "sitekey: 'turnstile-test-site-key'", 1, true),
+         "BFF challenge embeds server site key"
+      )
+
+      local backoffice_challenge = client.edge("GET", "/bff/turnstile/challenge", { app = "backoffice" })
+      check.equal(backoffice_challenge.status, 404, "backoffice does not offer BFF challenge route")
 
       local admin_sign_in = client.edge(
          "POST",
