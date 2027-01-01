@@ -1,4 +1,4 @@
-FROM openresty/openresty:1.31.1.1-5-alpine-fat@sha256:32d74c9cb9190e28d07915dbe79d97439d9bbc151b5aff68b7727aa3bb55cce1 AS build
+FROM openresty/openresty:1.31.9.1-2-alpine-fat@sha256:b261b945bfd1dd006ea0c2a996653d00d5d43bbc0feefd6e3e87ea700e838f4d AS build
 
 COPY bin/install-toolchain /opt/toolchain/install-toolchain
 RUN sh /opt/toolchain/install-toolchain compiler http
@@ -12,7 +12,7 @@ COPY config ./config
 COPY src ./src
 RUN sh bin/build
 
-FROM openresty/openresty:1.31.1.1-5-alpine@sha256:646cdd1451ea0d465ee4a5aa42f146228f04101e318ede576f9f08a78d10423d
+FROM openresty/openresty:1.31.9.1-2-alpine@sha256:604c8c67ac5531f564c4ad282a8c3bb137c5a5ecb6caefb6e4354fae9d96b637
 
 ARG KINETIX_SERVICE_VERSION
 
